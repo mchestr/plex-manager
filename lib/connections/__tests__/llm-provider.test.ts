@@ -13,6 +13,8 @@ import { listProviderModels, loadProviderModels, testLLMProviderConnection } fro
 
 jest.mock("@/lib/connections/connection-test", () => ({ isConnectionTestBypassed: jest.fn(() => false) }))
 
+jest.mock("@/lib/llm/chatgpt/session", () => ({ planAccessToken: jest.fn(async () => "plan-token") }))
+
 const fetchMock = jest.fn<Promise<Response>, [string, RequestInit]>()
 const originalFetch = global.fetch
 
@@ -43,6 +45,14 @@ describe("listProviderModels", () => {
     expect(result).toEqual({ ok: true, data: ["gpt-4o", "gpt-6-sol"] })
     expect(fetchMock.mock.calls[0][0]).toBe("https://api.openai.com/v1/models")
     expect(headersOf(0)).toMatchObject({ Authorization: "Bearer sk-1" })
+  })
+
+  it("lists only visible account models using the saved plan token at the fixed OpenAI origin", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse({ models: [{ slug: "eligible", visibility: "list" }, { slug: "hidden", visibility: "hide" }] }))
+    const result = await listProviderModels({ provider: "chatgpt", apiKey: "ignored", baseUrl: "https://example.com" })
+    expect(result).toEqual({ ok: true, data: ["eligible"] })
+    expect(fetchMock.mock.calls[0][0]).toBe("https://api.openai.com/v1/models")
+    expect(headersOf(0)).toMatchObject({ Authorization: "Bearer plan-token" })
   })
 
   it("lists Anthropic models with x-api-key and the API version", async () => {

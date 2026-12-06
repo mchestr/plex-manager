@@ -25,6 +25,7 @@ function keyedProvider<P extends "openai" | "anthropic" | "google">(provider: P)
  */
 export const llmProviderSchema = z.discriminatedUnion("provider", [
   keyedProvider("openai"),
+  z.object({ provider: z.literal("chatgpt"), apiKey: z.undefined(), ...commonFields }),
   keyedProvider("anthropic"),
   keyedProvider("google"),
   z.object({
