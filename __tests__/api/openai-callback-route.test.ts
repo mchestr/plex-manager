@@ -23,14 +23,14 @@ beforeEach(() => {
 
 async function finish(admin: string) {
   const token = await encode({
-    token: { admin, state: "state", nonce: "nonce", verifier: "verifier", clientId: "issued", redirectUri: "http://127.0.0.1:1455/api/openai/callback", revision: 5, isAdmin: false },
+    token: { admin, state: "state", nonce: "nonce", verifier: "verifier", clientId: "issued", redirectUri: "https://plex.example.test/api/openai/callback", revision: 5, isAdmin: false },
     secret: process.env.NEXTAUTH_SECRET!, salt: COOKIE, maxAge: 600,
   })
   return complete(new NextRequest("http://localhost/api/openai/complete?state=state&code=code", { headers: { cookie: `${COOKIE}=${token}` } }))
 }
 
 it("only forwards callback fields to the configured application origin", async () => {
-  const response = await callback(new NextRequest("http://127.0.0.1:1455/api/openai/callback?state=s&code=c&next=https://example.com&access_token=ignore"))
+  const response = await callback(new NextRequest("https://plex.example.test/api/openai/callback?state=s&code=c&next=https://example.com&access_token=ignore"))
   const target = new URL(response.headers.get("location")!)
   expect(target.origin).toBe("https://plex.example.test")
   expect(target.pathname).toBe("/api/openai/complete")

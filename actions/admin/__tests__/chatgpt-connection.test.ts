@@ -26,6 +26,7 @@ jest.mock("@/lib/security/audit-log", () => ({ ...jest.requireActual("@/lib/secu
 
 const setCookie = jest.fn()
 beforeEach(() => {
+  jest.replaceProperty(process, "env", { ...process.env, OPENAI_OAUTH_CLIENT_ID: "hosted-client" })
   jest.clearAllMocks()
   mockReset(prismaMock)
   jest.mocked(getServerSession).mockResolvedValue({ user: { id: "admin-1", isAdmin: true }, expires: "" })
@@ -35,12 +36,15 @@ beforeEach(() => {
   jest.mocked(cookies).mockResolvedValue({ set: setCookie } as unknown as Awaited<ReturnType<typeof cookies>>)
 })
 
+afterEach(() => jest.restoreAllMocks())
+
 it("binds the sign-in to the admin and stores the PKCE verifier in the encrypted callback cookie", async () => {
   prismaMock.chatGPTConnection.upsert.mockResolvedValue({ hostId: "host", revision: 3, clientId: "client" } as never)
   const result = await connectChatGPT({})
   expect(result.success).toBe(true)
   if (!result.success) throw new Error(result.error)
   const url = new URL(result.data.url)
+  expect(url.searchParams.get("redirect_uri")).toBe("https://plex.example/api/openai/callback")
   expect(url.origin).toBe("https://auth.openai.com")
   expect(setCookie).toHaveBeenCalledWith(COOKIE, expect.any(String), {
     path: "/api/openai/complete", httpOnly: true, sameSite: "lax", secure: true, maxAge: 600,
@@ -48,6 +52,13 @@ it("binds the sign-in to the admin and stores the PKCE verifier in the encrypted
   const pending = await decode({ token: setCookie.mock.calls[0][1], secret: getEnv().NEXTAUTH_SECRET!, salt: COOKIE })
   expect(pending).toMatchObject({ admin: "admin-1", revision: 3, state: url.searchParams.get("state"), verifier: expect.any(String) })
   expect(JSON.stringify(result.data)).not.toContain(pending!.verifier)
+})
+
+it("refuses a public callback without a registered client before creating credentials", async () => {
+  delete process.env.OPENAI_OAUTH_CLIENT_ID
+  await expect(connectChatGPT({})).resolves.toMatchObject({ success: false, code: "VALIDATION", error: expect.stringContaining("OPENAI_OAUTH_CLIENT_ID") })
+  expect(prismaMock.chatGPTConnection.upsert).not.toHaveBeenCalled()
+  expect(setCookie).not.toHaveBeenCalled()
 })
 
 it("requires credential encryption before starting sign-in", async () => {

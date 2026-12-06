@@ -21,12 +21,28 @@ export const pendingSchema = z.object({
 })
 export type PendingConnection = z.infer<typeof pendingSchema>
 
-export function startAuthorization(admin: string, row: { hostId: string; revision: number; clientId: string | null }) {
+/** Only OpenAI's local public-client flow accepts dynamic registration. */
+export function getChatGPTCallback() {
+  let callback: URL
+  try {
+    callback = new URL("/api/openai/callback", new URL(getBaseUrl()).origin)
+  } catch {
+    return { redirectUri: null, error: "Set NEXT_PUBLIC_APP_URL to the public HTTPS URL of Plex Manager." }
+  }
+  const local = callback.protocol === "http:" && ["127.0.0.1", "localhost"].includes(callback.hostname)
+  const registered = getEnv().OPENAI_OAUTH_CLIENT_ID
+  if (local && !registered) callback.hostname = "127.0.0.1"
+  const redirectUri = callback.href
+  if (!local && callback.protocol !== "https:")
+    return { redirectUri, error: "Set NEXT_PUBLIC_APP_URL to the public HTTPS URL of Plex Manager." }
+  if (!local && !registered)
+    return { redirectUri, error: "Register this callback with an OpenAI client approved for ChatGPT plan usage and set OPENAI_OAUTH_CLIENT_ID on the server." }
+  return { redirectUri, error: null }
+}
+
+export function startAuthorization(admin: string, row: { hostId: string; revision: number; clientId: string | null }, redirectUri: string) {
   const registered = getEnv().OPENAI_OAUTH_CLIENT_ID
   const clientId = registered || row.clientId || "dynamic_agent_client"
-  const redirectUri = registered
-    ? new URL("/api/openai/callback", getBaseUrl()).href
-    : "http://127.0.0.1:1455/api/openai/callback"
   const pending = {
     admin,
     clientId,

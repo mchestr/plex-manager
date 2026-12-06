@@ -1,76 +1,81 @@
 "use client"
 
-import { useTransition } from "react"
+import { useEffect, useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
 
 import { connectChatGPT, disconnectChatGPT } from "@/actions/admin/chatgpt-connection"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { useToast } from "@/components/ui/toast"
 
 interface Props {
   hasRegistration: boolean
   connected: boolean
   email: string | null
-  loopback: boolean
-  result?: string
+  callback: { redirectUri: string | null; error: string | null }
 }
 
-export function ChatGPTConnection({ connected, hasRegistration, email, loopback, result }: Props) {
+export function ChatGPTConnection({ connected, hasRegistration, email, callback }: Props) {
   const [pending, start] = useTransition()
+  const [startedSignIn, setStartedSignIn] = useState(false)
   const toast = useToast()
   const router = useRouter()
-  const connect = () =>
+
+  // Keep the draft provider and any edits on the other tabs while the admin authorizes.
+  useEffect(() => {
+    if (!startedSignIn || connected) return
+    const refresh = () => router.refresh()
+    window.addEventListener("focus", refresh)
+    return () => window.removeEventListener("focus", refresh)
+  }, [startedSignIn, connected, router])
+
+  const connect = () => {
+    const tab = window.open("", "_blank")
+    if (!tab) return toast.showError("Allow a new tab to sign in with ChatGPT.")
+    tab.opener = null
     start(async () => {
-      const response = await connectChatGPT({})
-      if (response.success) window.location.assign(response.data.url)
-      else toast.showError(response.error)
+      try {
+        const response = await connectChatGPT({})
+        if (response.success) {
+          setStartedSignIn(true)
+          tab.location.replace(response.data.url)
+        } else {
+          tab.close()
+          toast.showError(response.error)
+        }
+      } catch {
+        tab.close()
+        toast.showError("Could not start ChatGPT sign-in. Try again.")
+      }
     })
+  }
   const disconnect = () =>
     start(async () => {
       const response = await disconnectChatGPT({})
       if (!response.success) return toast.showError(response.error)
+      setStartedSignIn(false)
       if (response.data.revoked) toast.showSuccess("ChatGPT disconnected")
       else toast.showError("Disconnected locally. Remove Plex Manager in ChatGPT settings to finish revoking access.")
-      router.replace("/admin/ai/settings")
       router.refresh()
     })
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle as="h2">ChatGPT plan</CardTitle>
-        <CardDescription>
-          {connected ? `Connected${email ? ` as ${email}` : ""}. ` : ""}
-          Choose OpenAI (ChatGPT plan) for each AI feature you want to run on this account’s allowance.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-3">
-        {result === "failed" && (
-          <p role="alert">Sign-in did not complete. Try again and grant access to your ChatGPT plan.</p>
-        )}
-        {loopback && !connected && (
-          <p className="text-ui text-muted-foreground">
-            Before signing in, forward port 1455 on the computer running your browser to Plex Manager’s web port. OpenAI
-            returns you to that local port after sign-in.
-          </p>
-        )}
-        {hasRegistration && (
-          <div className="flex items-center gap-4">
-            <Button variant="secondary" onClick={disconnect} disabled={pending}>
-              Disconnect ChatGPT
-            </Button>
-            <a className="underline" href="https://chatgpt.com/settings/usage">
-              Manage usage in ChatGPT
-            </a>
-          </div>
-        )}
-        {!connected && (
-          <Button onClick={connect} disabled={pending} data-oai-siwc-button data-testid="connect-chatgpt">
-            Continue with ChatGPT
+    <div className="space-y-2 md:col-span-2">
+      {connected && <p className="text-ui">{email ? `Connected as ${email}.` : "ChatGPT connected."}</p>}
+      {!connected && (
+        <>
+          {callback.redirectUri && <p className="text-ui">Callback URL <code className="break-all">{callback.redirectUri}</code></p>}
+          {callback.error && <p className="text-ui">{callback.error}</p>}
+          <Button type="button" onClick={connect} disabled={pending || Boolean(callback.error)} data-oai-siwc-button data-testid="connect-chatgpt">
+            Continue with ChatGPT<span className="sr-only"> (opens a new tab)</span>
           </Button>
-        )}
-      </CardContent>
-    </Card>
+        </>
+      )}
+      {hasRegistration && (
+        <div className="flex items-center gap-4">
+          <Button type="button" variant="secondary" onClick={disconnect} disabled={pending}>Disconnect ChatGPT</Button>
+          <a className="underline" href="https://chatgpt.com/settings/usage">Manage usage in ChatGPT</a>
+        </div>
+      )}
+    </div>
   )
 }

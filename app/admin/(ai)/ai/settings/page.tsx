@@ -10,8 +10,7 @@ import { PageHeader } from "@/components/ui/page-header"
 import { assertAdmin } from "@/lib/admin"
 import { getAdminSettings } from "@/lib/data/admin-settings"
 import { getAssistantSources } from "@/lib/data/assistant-sources"
-import { getEnv } from "@/lib/env"
-import { CONNECTION_ID } from "@/lib/llm/chatgpt/oauth"
+import { CONNECTION_ID, getChatGPTCallback } from "@/lib/llm/chatgpt/oauth"
 import { prisma } from "@/lib/prisma"
 import { getSettingsAuditMeta } from "@/lib/settings/audit-meta"
 import { getSettingsHealth } from "@/lib/settings/connection-health"
@@ -41,14 +40,17 @@ export default async function AiSettingsPage({ searchParams }: PageProps<"/admin
   return (
     <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-6 md:px-6">
       <PageHeader title="AI settings" data-testid="admin-ai-settings-header" />
-      <ChatGPTConnection
-        connected={Boolean(plan?.expiresAt)}
-        hasRegistration={Boolean(plan?.subject)}
-        email={plan?.email ?? null}
-        loopback={!getEnv().OPENAI_OAUTH_CLIENT_ID}
-        result={typeof params.chatgpt === "string" ? params.chatgpt : undefined}
-      />
+      {params.chatgpt === "failed" && <p role="alert">ChatGPT sign-in did not complete. Return to the provider tab to try again.</p>}
+      {params.chatgpt === "connected" && <p role="status">ChatGPT connected. Return to the provider tab to choose a model and save.</p>}
       <AiSection
+        chatgptConnection={
+          <ChatGPTConnection
+            connected={Boolean(plan?.expiresAt)}
+            hasRegistration={Boolean(plan?.subject)}
+            email={plan?.email ?? null}
+            callback={getChatGPTCallback()}
+          />
+        }
         chat={settings.chatLLMProvider}
         wrapped={settings.wrappedLLMProvider}
         judge={settings.judgeLLMProvider}
