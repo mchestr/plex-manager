@@ -17,7 +17,7 @@ import { WAIT_TIMEOUTS } from '../helpers/test-utils';
  */
 
 const FLAGS = ['+number.compare-2025', '+share.save-all', '+share.edit-card', '+notes.core'];
-const CORE_NOTES = ['cover', 'number', 'bookends', 'top-films', 'clock', 'centrefold'];
+const CORE_NOTES = ['number', 'bookends', 'top-films', 'clock'];
 
 async function setFlags(on: boolean) {
   const prisma = createE2EPrismaClient();
@@ -91,10 +91,13 @@ test.describe('Rewind P1 share and Notes', () => {
       const notes = adminPage.getByTestId('rewind-notes-body');
       await expect(notes.getByRole('heading').first()).toBeVisible();
       await adminPage.getByTestId('rewind-cut-full').click();
-      for (const type of CORE_NOTES.slice(1)) {
+      for (const type of CORE_NOTES) {
         await goToPage(adminPage, type);
         await expect(notes.getByRole('heading').first()).toBeVisible();
       }
+      await goToPage(adminPage, 'centrefold');
+      await expect(notes.getByTestId('rewind-article-dl').getByRole('definition').first()).toBeVisible();
+      await expect(notes.getByRole('table')).toBeVisible();
       const results = await new AxeBuilder({ page: adminPage }).include('[data-testid="rewind-notes"]').analyze();
       expect(results.violations).toEqual([]);
     });
