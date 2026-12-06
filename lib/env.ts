@@ -74,6 +74,8 @@ export const envSchema = z.object({
     requiredInProduction: true,
     example: "",
   }),
+  OPENAI_OAUTH_CLIENT_ID: text("OpenAI client ID approved for ChatGPT plan usage. Required for a public callback at the app URL plus /api/openai/callback.", { group: "Integrations" }),
+  OPENAI_OAUTH_CLIENT_SECRET: text("Client secret if the registered OpenAI client uses client_secret_basic.", { group: "Integrations" }),
   PLEX_CLIENT_IDENTIFIER: text("Unique id this install reports to Plex: openssl rand -hex 16. Keep it stable.", {
     group: "Core",
     requiredInProduction: true,
