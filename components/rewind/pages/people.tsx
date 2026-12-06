@@ -1,15 +1,15 @@
 import { Fragment, type CSSProperties } from "react"
 
 import { RewindFigure } from "@/components/rewind/a11y/figure"
-import { billedNames, peoplePage } from "@/lib/rewind/pages/people"
+import { billedNames, peoplePage, PEOPLE_FACTS } from "@/lib/rewind/pages/people"
 import type { PeopleData } from "@/lib/rewind/pages/people.schema"
 import { fitLines } from "@/lib/rewind/typeset/fit-lines"
 import { pageMetrics } from "@/lib/rewind/typeset/metrics"
 import { headline } from "@/lib/wrapped/copy/templates"
 
-import { CopyText } from "./copy-text"
 import { FittedLines } from "./fitted-lines"
-import { deckText, type PageProps } from "./issue-context"
+import type { PageProps } from "./issue-context"
+import { PageDeck } from "./page-deck"
 import { axes, MEASURE, u, ut } from "./units"
 
 /** Billing names: Archivo width 62, weight 700, in capitals (design 4.3 page 08). */
@@ -65,9 +65,7 @@ export function PeoplePage({ data, issue }: PageProps<PeopleData>) {
           </span>
         </span>
       </h2>
-      <p style={{ fontSize: u(18), lineHeight: 1.3, marginTop: u(12) }}>
-        <CopyText text={deckText(issue, "people")} source={facts} />
-      </p>
+      <PageDeck issue={issue} slot="people" printed={PEOPLE_FACTS} style={{ fontSize: u(18), lineHeight: 1.3, marginTop: u(12) }} />
       <RewindFigure summary={peoplePage.srSummary(data, facts)} className="mt-auto flex flex-col" style={{ gap: u(10), paddingTop: u(12) }}>
         {cast.length > 0 && <BillingLine connector="with" names={cast} locale={locale} i={0} />}
         {crew.length > 0 && <BillingLine connector={actors.length > 0 ? "directed by" : "and"} names={crew} locale={locale} i={1} />}

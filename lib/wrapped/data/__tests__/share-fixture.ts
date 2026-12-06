@@ -1,7 +1,7 @@
 /** A golden fixture as the stored v3 Rewind the projection reads, plus a default context and options. */
 
 import { fixtureIssue } from "@/lib/rewind/__tests__/helpers/fixture-issue"
-import { pagesForCut } from "@/lib/rewind/editions"
+import { selectIssuePages } from "@/lib/wrapped/pipeline/edition"
 import { SHARE_PAGE_TYPES } from "@/lib/rewind/registry"
 import { RewindDataV3 } from "@/lib/wrapped/data/schema-v3"
 import type { ShareContext, ShareOptions } from "@/lib/wrapped/data/share-safe-schema"
@@ -36,7 +36,10 @@ export async function fixtureRewind(id = "heavy"): Promise<RewindDataV3> {
 export async function editionRewind(edition: "pocket" | "postcard"): Promise<RewindDataV3> {
   if (edition === "pocket") {
     const light = await fixtureRewind("light")
-    return { ...light, pages: pagesForCut(light, "pocket") }
+    const { stats } = await fixtureIssue("light")
+    return { ...light, pages: selectIssuePages("pocket", light.facts, {
+      stats, userId: "user-1", archetype: light.archetype?.id ?? null, disabledPages: [],
+    }) }
   }
   const postcard = await fixtureRewind("postcard")
   const titles = [

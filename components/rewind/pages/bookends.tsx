@@ -7,9 +7,9 @@ import { renderCopy } from "@/lib/wrapped/copy/render-copy"
 import { copyLocals, headline } from "@/lib/wrapped/copy/templates"
 import type { RewindFactsV3 } from "@/lib/wrapped/facts/catalogue"
 
-import { CopyText } from "./copy-text"
 import { FittedLines } from "./fitted-lines"
-import { deckText, folioOf, type PageProps } from "./issue-context"
+import { folioOf, type PageProps } from "./issue-context"
+import { PageDeck } from "./page-deck"
 import { axes, MEASURE, u, ut } from "./units"
 
 /** The No. 1 title role (design 5.4): Archivo 900, 34-52 px, up to 3 lines. */
@@ -68,9 +68,7 @@ export function BookendsPage({ data, issue }: PageProps<BookendsData>) {
         </p>
         <When facts={facts} side="last" />
       </div>
-      <p style={{ fontSize: u(18.5), lineHeight: 1.3, marginTop: u(14) }}>
-        <CopyText text={deckText(issue, "bookends")} source={facts} />
-      </p>
+      <PageDeck issue={issue} slot="bookends" style={{ fontSize: u(18.5), lineHeight: 1.3, marginTop: u(14) }} />
       {lifetime && (
         <p className="mt-auto font-display" style={{ fontSize: ut(14), fontVariationSettings: axes(100, 650) }} data-testid="rewind-bookends-lifetime">
           {lifetime}

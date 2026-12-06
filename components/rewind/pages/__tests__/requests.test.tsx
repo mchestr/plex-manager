@@ -37,7 +37,7 @@ describe("14 Requests", () => {
     const issue = issues.median
     render(<RequestsPage data={dataOf(issue)!} issue={issueContext(issue)} />)
     expect(screen.getByRole("heading", { level: 2 }).textContent).not.toMatch(/declin/i)
-    expect(screen.getByRole("heading", { level: 2 }).nextElementSibling!.textContent).not.toMatch(/declin/i)
+    expect(screen.getByTestId("rewind-page-requests").querySelector(":scope > p")?.textContent ?? "").not.toMatch(/declin/i)
   })
 
   it("leaves a zero line out", () => {

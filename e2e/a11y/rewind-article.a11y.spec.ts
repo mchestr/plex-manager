@@ -2,7 +2,7 @@ import type { Browser } from '@playwright/test';
 
 import { expect, test, TEST_USERS } from '../fixtures/auth';
 import { signInAs } from '../fixtures/session';
-import { clearRewindIssue, REWIND_ISSUES, REWIND_YEAR, seedRewindIssue } from '../helpers/seed-rewind';
+import { clearRewindIssue, REWIND_YEAR, seedRewindIssue } from '../helpers/seed-rewind';
 import { axeFor } from './scan';
 
 /**
@@ -16,7 +16,7 @@ import { axeFor } from './scan';
 
 const YEAR = REWIND_YEAR;
 const URL = `/rewind/${YEAR}/read`;
-const pageCount = REWIND_ISSUES.heavy.pages.length;
+const pageCount = 6; // The heavy fixture has both favorites, a calendar and a change of lead.
 
 async function adminContext(browser: Browser, baseURL: string | undefined, options: { javaScriptEnabled?: boolean } = {}) {
   const context = await browser.newContext(options);

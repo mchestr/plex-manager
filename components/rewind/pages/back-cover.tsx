@@ -1,40 +1,17 @@
-import { RewindFigure } from "@/components/rewind/a11y/figure"
-import { billingBlock } from "@/lib/rewind/billing-block"
-import { backCoverCaption, backCoverPage, colophon } from "@/lib/rewind/pages/back-cover"
+import { colophon } from "@/lib/rewind/pages/back-cover"
 import type { BackCoverData } from "@/lib/rewind/pages/back-cover.schema"
 import { registry } from "@/lib/rewind/registry"
-import { pageMetrics } from "@/lib/rewind/typeset/metrics"
 import { copyLocals, headline } from "@/lib/wrapped/copy/templates"
 
-import { BackCoverFooter, BackCoverShare } from "./back-cover-actions"
-import { BillingBlock } from "./billing-block"
+import { IssueFooter, BackCoverShare } from "./back-cover-actions"
 import { CopyText } from "./copy-text"
 import type { PageProps } from "./issue-context"
-import { SoundtrackStrip } from "./soundtrack-strip"
-import { MEASURE, tight, u, ut } from "./units"
+import { tight, u, ut } from "./units"
 
-const STRIP_H = 40
-
-/**
- * 18 Back cover (design 4.3, `slide-18-back-cover.png`): paper in the
- * archetype's deep ink (the stage sets it), "That was your 2026, Mike.", the
- * billing block of the member's eligible credits, the soundtrack, the
- * sign-off when the words have one, "Share the poster" with the privacy
- * line, the colophon and the footer: "Read again", "Contents" and "Done".
- * Nothing autoplays here. P8.4 adds "Save all {n} cards".
- */
-export function BackCoverPage({ data, issue }: PageProps<BackCoverData>) {
-  const { facts, locale } = issue
+/** Finishes an issue whose saved poster is unavailable. */
+export function BackCoverPage({ issue }: PageProps<BackCoverData>) {
+  const { facts } = issue
   const source = { ...facts, ...copyLocals({ year: issue.year }) }
-  const block = billingBlock(facts, {
-    serverName: issue.serverName,
-    named: true,
-    showtime: issue.pages.some((page) => page.type === "clock"),
-    locale,
-    measure: MEASURE,
-    metrics: pageMetrics,
-  })
-  const from = String(facts["window.from"]?.value)
   const signOff = issue.copy?.signOff
 
   return (
@@ -42,15 +19,6 @@ export function BackCoverPage({ data, issue }: PageProps<BackCoverData>) {
       <h2 tabIndex={-1} className="font-lead outline-none" style={{ fontSize: u(42), lineHeight: 1.02, letterSpacing: "-0.01em" }}>
         <CopyText text={headline("back-cover", facts)} source={source} />
       </h2>
-      <div className="border-y-[1.5px] border-current" style={{ marginTop: tight(12), padding: `${tight(10)} 0` }}>
-        <BillingBlock lines={block.lines} entries={block.entries} />
-      </div>
-      <RewindFigure summary={backCoverPage.srSummary(data, facts)} style={{ marginTop: tight(12) }}>
-        <SoundtrackStrip minutes={data.minutes} from={from} locale={locale} width={MEASURE} height={STRIP_H} />
-      </RewindFigure>
-      <p className="italic" style={{ fontSize: ut(14), lineHeight: 1.25, marginTop: tight(6) }}>
-        {backCoverCaption(facts)}
-      </p>
       {signOff && (
         <p style={{ fontSize: u(17), lineHeight: 1.3, marginTop: tight(8) }} data-testid="rewind-sign-off">
           <CopyText text={signOff} source={facts} />
@@ -63,7 +31,7 @@ export function BackCoverPage({ data, issue }: PageProps<BackCoverData>) {
         {colophon(facts, issue)}
       </p>
       <div className="mt-auto">
-        <BackCoverFooter pages={issue.pages.map((page) => ({ folio: page.folio, name: registry[page.type].name }))} returnTo={issue.returnTo} />
+        <IssueFooter pages={issue.pages.map((page) => ({ folio: page.folio, name: registry[page.type].name }))} returnTo={issue.returnTo} />
       </div>
     </div>
   )

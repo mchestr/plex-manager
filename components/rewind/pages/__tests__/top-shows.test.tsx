@@ -8,6 +8,7 @@ import { PortalContainerProvider } from "@/components/ui/portal-container"
 import { fixtureIssue, issueContext, type FixtureIssue } from "@/lib/rewind/__tests__/helpers/fixture-issue"
 import type { GuessData } from "@/lib/rewind/pages/guess.schema"
 import type { TopShowsData } from "@/lib/rewind/pages/top-lists.schema"
+import { ledEveryMonth } from "@/lib/rewind/pages/top-shows"
 import { registry } from "@/lib/rewind/registry"
 import type { RewindFactsV3 } from "@/lib/wrapped/facts/catalogue"
 
@@ -96,6 +97,15 @@ describe("05 Top shows", () => {
     expect(screen.queryByTestId("rewind-viewer-rank")).not.toBeInTheDocument()
     renderShows(issues.heavy, facts(6))
     expect(screen.getByTestId("rewind-viewer-rank")).toHaveTextContent("#1 of 6 viewers here")
+  })
+
+  it("moves an uninterrupted lead to its winning show", () => {
+    const issue = issues.median
+    expect(ledEveryMonth(issue.facts)).toBe(true)
+    renderShows(issue)
+    expect(screen.getByTestId("rewind-top-shows-deck")).toHaveTextContent(`${issue.facts["series[1].title"]!.display} led every month.`)
+    expect(ledEveryMonth({ ...issue.facts, "race.leader[1]": undefined })).toBe(false)
+    expect(ledEveryMonth({ ...issue.facts, "series[1].title": issue.facts["series[2].title"] })).toBe(false)
   })
 
   it("prints the quiz callback after a series quiz was answered", () => {

@@ -17,7 +17,7 @@ import { rewindFeatureFlags } from "@/lib/rewind/features"
 import { loadItemLinks } from "@/lib/rewind/item-links"
 import { answeredNotes, pageNotes, type CoreNotesContext } from "@/lib/rewind/notes"
 import { registry, type RegistryEntry } from "@/lib/rewind/registry"
-import { validatePagesOnRead, type SelectedPage } from "@/lib/rewind/select-pages"
+import { numberPages, validatePagesOnRead, type SelectedPage } from "@/lib/rewind/select-pages"
 import { loadShareSetup } from "@/lib/rewind/share-setup"
 import type { SheetName } from "@/lib/rewind/stage/player-reducer"
 import { getAppSettings } from "@/lib/settings/app-settings"
@@ -33,6 +33,7 @@ interface RewindIssueProps {
   returnTo: Route
   /** `?sheet=share` opens the share sheet over the cover. */
   initialSheet?: SheetName
+  initialCut?: "full" | "pocket"
   /** An admin's dry run (P7.10): no share setup, and the stage runs in preview mode. */
   preview?: boolean
   /** A member's stored Rewind in the admin shell (P7.9): no share setup, and the stage runs framed in admin-preview mode. */
@@ -69,6 +70,7 @@ export async function RewindIssue({
   userId,
   returnTo,
   initialSheet,
+  initialCut,
   preview = false,
   adminPreview = false,
   articleHref,
@@ -83,10 +85,13 @@ export async function RewindIssue({
   const archetype = data.archetype?.id ?? null
   const features = rewindFeatureFlags(config)
   const numbering = { archetype, disabledPages: DisabledPagesSchema.parse(config?.rewindDisabledPages ?? []) }
-  const pages = validatePagesOnRead(pagesForCut(data, "full"), numbering)
-  const pocket = data.edition === "full" ? validatePagesOnRead(pagesForCut(data, "pocket"), numbering) : null
+  const stored = validatePagesOnRead(data.pages, numbering)
+  const posterIndex = stored.findIndex((page) => page.type === "centrefold")
+  const issueData = { ...data, pages: stored }
+  const pages = numberPages(pagesForCut(issueData, "full"), numbering)
+  const pocket = data.edition === "full" ? numberPages(pagesForCut(issueData, "pocket"), numbering) : null
   const [share, hidden, links, library, earlier] = await Promise.all([
-    mode !== "member" ? null : loadShareSetup({ userId, rewindId, rewind: data, pages, features }),
+    mode !== "member" ? null : loadShareSetup({ userId, rewindId, rewind: data, pages: stored, features }),
     mode !== "member"
       ? null
       : prisma.rewindExclusion.findMany({ where: { userId }, select: { ratingKey: true, kind: true, title: true }, orderBy: { createdAt: "asc" } }),
@@ -102,6 +107,7 @@ export async function RewindIssue({
     locale: settings.locale,
     serverName: brand,
     edition: data.edition,
+    cut: data.edition === "pocket" ? "pocket" : "full",
     pages,
     copy: data.copy,
     returnTo,
@@ -126,6 +132,8 @@ export async function RewindIssue({
       const entry: RegistryEntry = registry[page.type]
       return {
         type: page.type,
+        // Historical completion reports compare furthestPage with the stored poster folio.
+        viewIndex: page.type === "centrefold" ? posterIndex : posterIndex > 0 ? Math.min(page.folio - 1, posterIndex - 1) : page.folio - 1,
         content: <PageBody page={page} issue={context} />,
         table: entry.table?.(page.data, data.facts, { locale: settings.locale }) ?? null,
         notes: pageNotes(page, data.facts, notesCtx),
@@ -137,7 +145,7 @@ export async function RewindIssue({
   return (
     <StoryStage
       pages={slots(pages, issue)}
-      pocket={pocket ? slots(pocket, { ...issue, pages: pocket }) : undefined}
+      pocket={pocket ? slots(pocket, { ...issue, pages: pocket, cut: "pocket" }) : undefined}
       year={data.year}
       serverName={brand}
       archetype={archetype}
@@ -154,6 +162,7 @@ export async function RewindIssue({
           : undefined
       }
       initialSheet={initialSheet}
+      initialCut={initialCut}
       mode={mode}
       articleHref={articleHref}
       ownRewindHref={ownRewindHref}

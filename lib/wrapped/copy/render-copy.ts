@@ -40,6 +40,11 @@ export function tokenIds(text: string): string[] {
   return Array.from(text.matchAll(TOKEN_RE), (m) => m[1])
 }
 
+/** Whether the line adds a fact beyond the ones already visible beside it. */
+export function addsFact(text: string, printed: readonly string[] = []): boolean {
+  return tokenIds(text).some((id) => !printed.includes(id))
+}
+
 /**
  * Splits copy into text and token segments for React. A token whose fact is
  * missing renders as an empty token; grounding (rule 5) never lets one

@@ -11,7 +11,7 @@ import { POSTER_LINES } from "../poster-lines"
 import { renderCopyText, tokenIds } from "../render-copy"
 import { slotsForPages } from "../slots"
 import {
-  copyLocals, coverLines, headline, POCKET_NOTE, posterLineTemplate, quizCallback, quizHeadline, quizReveal, SLOT_TEMPLATES, slotTemplate, windowLine,
+  copyLocals, headline, posterLineTemplate, quizCallback, quizHeadline, quizReveal, SLOT_TEMPLATES, slotTemplate, windowLine,
 } from "../templates"
 import { fixtureCopyInputs, type FixtureCopyInput } from "./fixture-facts"
 
@@ -177,19 +177,4 @@ describe("headlines and page lines", () => {
     )
   })
 
-  it("builds four cover lines with the selected folios, in folio order", () => {
-    const pages = issuePages.map((p, i) => ({ type: p.type, folio: i + 1 }))
-    expect(coverLines(pages)).toEqual([
-      { folio: 2, text: "One very large number" },
-      { folio: 4, text: "Guess your top show. No peeking." },
-      { folio: 11, text: "The race for your attention" },
-      { folio: 16, text: "Who you turned out to be" },
-    ])
-    const short = [{ type: "number" as const, folio: 2 }, { type: "centrefold" as const, folio: 5 }]
-    expect(coverLines(short).map((l) => l.folio)).toEqual([2, 5])
-  })
-
-  it("keeps the pocket note to what the edition is", () => {
-    expect(POCKET_NOTE).toBe("The six pages that sum up your year.")
-  })
 })

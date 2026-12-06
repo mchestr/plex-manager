@@ -17,7 +17,7 @@ import { WAIT_TIMEOUTS } from '../helpers/test-utils';
  */
 
 const FLAGS = ['+number.compare-2025', '+share.save-all', '+share.edit-card', '+notes.core'];
-const CORE_NOTES = ['cover', 'number', 'bookends', 'top-films', 'clock', 'back-cover'];
+const CORE_NOTES = ['cover', 'number', 'bookends', 'top-films', 'clock', 'centrefold'];
 
 async function setFlags(on: boolean) {
   const prisma = createE2EPrismaClient();
@@ -89,7 +89,9 @@ test.describe('Rewind P1 share and Notes', () => {
       await disableAutoplay(adminPage);
       await openStage(adminPage);
       const notes = adminPage.getByTestId('rewind-notes-body');
-      for (const type of CORE_NOTES) {
+      await expect(notes.getByRole('heading').first()).toBeVisible();
+      await adminPage.getByTestId('rewind-cut-full').click();
+      for (const type of CORE_NOTES.slice(1)) {
         await goToPage(adminPage, type);
         await expect(notes.getByRole('heading').first()).toBeVisible();
       }

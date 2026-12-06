@@ -284,6 +284,14 @@ describe("StoryStage cuts (P7.3)", () => {
 
   beforeEach(() => window.sessionStorage.clear())
 
+  it("opens the pocket cut on a fresh visit, including when advancing by keyboard", async () => {
+    const user = userEvent.setup()
+    renderCuts()
+    expect(screen.getByTestId("rewind-folio")).toHaveTextContent("01/06Cover")
+    await user.keyboard("{ArrowRight}")
+    expect(screen.getByTestId("rewind-folio")).toHaveTextContent("02/06The number")
+  })
+
   it("swaps to the pocket cut and renumbers the folio, keeping the choice for a reload", async () => {
     const user = userEvent.setup()
     const { unmount } = renderCuts()
@@ -308,6 +316,7 @@ describe("StoryStage cuts (P7.3)", () => {
     await user.click(screen.getByTestId("rewind-cut-full"))
     expect(screen.getByTestId("rewind-folio")).toHaveTextContent("02/10The number")
     expect(window.sessionStorage.getItem("rewind:cut:2026")).toBe("full")
+    expect(screen.getByTestId("rewind-article-mode")).toHaveAttribute("href", "/rewind/2026/read?cut=full")
   })
 
   it("opens a one-page postcard in the ended state", () => {

@@ -20,9 +20,9 @@ import { eligibleCards } from "@/lib/rewind/cards/eligible"
 import { listDryRunFixtures, readDryRunFixture } from "@/lib/rewind/dry-run/fixtures"
 import { DRY_RUN_EFFORTS, previewIdSchema } from "@/lib/rewind/dry-run/input"
 import { previewOwnerId, readDryRun, type CompletedDryRun } from "@/lib/rewind/dry-run/store"
-import { pagesForCut } from "@/lib/rewind/editions"
-import { diffAgainstStored, playgroundView, type StoredDiff } from "@/lib/rewind/playground/view"
+import { selectedCut } from "@/lib/rewind/editions"
 import { validatePagesOnRead } from "@/lib/rewind/select-pages"
+import { diffAgainstStored, playgroundView, type StoredDiff } from "@/lib/rewind/playground/view"
 import { recordIdSchema } from "@/lib/validations/params"
 import { parseStoredRewind } from "@/lib/wrapped/data/parse-stored"
 import { loadShareContext } from "@/lib/wrapped/data/share-context"
@@ -49,8 +49,8 @@ async function previewCards(run: CompletedDryRun): Promise<string[]> {
     loadShareContext({ userId: previewOwnerId(run.subject), year: run.data.year }),
   ])
   const numbering = { archetype: run.data.archetype?.id ?? null, disabledPages: DisabledPagesSchema.parse(config?.rewindDisabledPages ?? []) }
-  const pages = validatePagesOnRead(pagesForCut(run.data, "full"), numbering)
-  const pocket = run.data.edition === "full" ? validatePagesOnRead(pagesForCut(run.data, "pocket"), numbering) : []
+  const pages = validatePagesOnRead(run.data.pages, numbering)
+  const pocket = run.data.edition === "full" ? selectedCut(run.data, "pocket", numbering) : []
   const printed = [...new Set([...pages, ...pocket].map((page) => page.type))].filter(
     (type): type is SharePageType => SharePageTypeSchema.safeParse(type).success
   )

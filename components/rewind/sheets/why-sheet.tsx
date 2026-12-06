@@ -51,7 +51,7 @@ export function WhySheet({ open, onClose, name, shortlist, dedication }: WhyShee
             </li>
           ))}
         </ol>
-        <p className="border-t border-border-strong pt-3 text-ui italic">{dedication}</p>
+        {dedication && <p className="border-t border-border-strong pt-3 text-ui italic">{dedication}</p>}
       </SheetContent>
     </Sheet>
   )

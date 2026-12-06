@@ -24,6 +24,7 @@ interface SpreadTopBarProps {
   onTogglePlay: () => void
   /** False in preview mode and on the back cover, which carries its own share actions. */
   share: boolean
+  shareLabel?: string
   onShare: () => void
   onSettings: () => void
   closeHref: Route
@@ -35,7 +36,7 @@ interface SpreadTopBarProps {
  * marked `aria-current`), the labelled Pause, "Share this page", Settings and
  * Close, and the progress grouped by act beneath.
  */
-export function SpreadTopBar({ serverName, year, groups, index, onGoto, progress, showPause, playing, onTogglePlay, share, onShare, onSettings, closeHref }: SpreadTopBarProps) {
+export function SpreadTopBar({ serverName, year, groups, index, onGoto, progress, showPause, playing, onTogglePlay, share, shareLabel = "Share this page", onShare, onSettings, closeHref }: SpreadTopBarProps) {
   const currentAct = groups.find((group) => group.pages.includes(index))?.act
 
   return (
@@ -74,7 +75,7 @@ export function SpreadTopBar({ serverName, year, groups, index, onGoto, progress
           )}
           {share && (
             <Button variant="ink" size="pill" aria-haspopup="dialog" data-testid="rewind-spread-share" onClick={onShare} icon={<Icon icon={Share} />}>
-              Share this page
+              {shareLabel}
             </Button>
           )}
           <Button variant="ink-outline" size="icon-pill" aria-label="Settings" aria-haspopup="dialog" data-testid="rewind-spread-settings" onClick={onSettings}>

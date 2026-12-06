@@ -11,11 +11,11 @@ import { renderCopyText } from "@/lib/wrapped/copy/render-copy"
 import { headline } from "@/lib/wrapped/copy/templates"
 import type { RewindFactsV3 } from "@/lib/wrapped/facts/catalogue"
 
-import { CopyText } from "./copy-text"
 import { FittedLines } from "./fitted-lines"
 import { HatchDefs } from "./hatch"
 import { SentenceHeadline } from "./headline"
-import { deckText, type PageProps } from "./issue-context"
+import type { PageProps } from "./issue-context"
+import { PageDeck } from "./page-deck"
 import { axes, MEASURE, u, ut } from "./units"
 
 const BAR_H = 12
@@ -134,9 +134,7 @@ export function TastePage({ data, issue }: PageProps<TasteData>) {
   return (
     <div className="flex h-full flex-col font-text" style={{ padding: `${u(4)} ${u(16)} ${u(12)}` }} data-testid="rewind-page-taste">
       <SentenceHeadline text={renderCopyText(headline("taste", facts), facts)} />
-      <p style={{ fontSize: u(18), lineHeight: 1.3, marginTop: u(8) }}>
-        <CopyText text={deckText(issue, "taste")} source={facts} />
-      </p>
+      <PageDeck issue={issue} slot="taste" style={{ fontSize: u(18), lineHeight: 1.3, marginTop: u(8) }} />
       <RewindFigure summary={tastePage.srSummary(data, facts)} className="mt-auto" style={{ paddingTop: u(12) }}>
         <GenreColumn data={data} facts={facts} />
         {genreMonths(facts).length > 0 && <GenreStrip facts={facts} />}

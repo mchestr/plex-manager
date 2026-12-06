@@ -56,6 +56,8 @@ that data. Follow `rewind-design-system` for how it looks.
   (`lib/wrapped/copy/grounding.ts`). The page reads its deck with `pageDeck`
   (`lib/rewind/pages/deck.ts`), the component with `deckText`
   (`components/rewind/pages/issue-context.ts`).
+- Use visible chart copy for facts and the labels needed to interpret them.
+  Keep the figure's screen-reader summary when omitting a redundant caption.
 - Format every number, duration and plural through `lib/rewind/format.ts`.
 
 ## 3. Omission, the cut list and test ids
@@ -65,8 +67,9 @@ that data. Follow `rewind-design-system` for how it looks.
   `lib/rewind/select-pages.ts` apply the rule and the edition.
 - A non-core page joins the cut list, `REWIND_CUT_PAGES` in
   `lib/validations/rewind-settings.ts`, so the admin can switch it off
-  through `Config.rewindDisabledPages`. The cover, the centrefold and the
-  back cover always stay.
+  through `Config.rewindDisabledPages`. The story opens on the cover and ends on
+  the centrefold. An issue without a usable centrefold ends on the back cover.
+  `lib/rewind/editions.ts` builds the Pocket and full reads from stored pages.
 - Test ids: the page root is `rewind-page-<page>`, its
   parts `rewind-<page>-<part>` (for example `rewind-record-cell`). Every
   interactive element has one.

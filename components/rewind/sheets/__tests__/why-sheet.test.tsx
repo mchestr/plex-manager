@@ -1,6 +1,8 @@
 import { render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 
+import fixture from "@/e2e/fixtures/rewind/heavy.v3.json"
+import { RewindCopyV3Wire } from "@/lib/wrapped/copy/schema"
 import { CentrefoldPage } from "@/components/rewind/pages/centrefold"
 import { PlayerProvider } from "@/components/rewind/stage/player-context"
 import { fixtureIssue, issueContext, type FixtureIssue } from "@/lib/rewind/__tests__/helpers/fixture-issue"
@@ -41,24 +43,31 @@ describe("whyReasons", () => {
 })
 
 describe("WhySheet", () => {
-  function renderOpen(onSend = jest.fn()) {
+  function renderOpen(onSend = jest.fn(), copy: RewindCopyV3Wire | null = null) {
     render(
       <PlayerProvider value={onSend} sheet="why">
-        <CentrefoldPage data={centrefold(heavy)} issue={issueContext(heavy)} />
+        <CentrefoldPage data={centrefold(heavy)} issue={issueContext(heavy, { copy })} />
       </PlayerProvider>
     )
     return screen.findByTestId("rewind-why-sheet")
   }
 
-  it("lists the shortlist with plain reasons and the dedication, with no words disclosure", async () => {
+  it("lists the evidence without the generic dedication", async () => {
     const sheet = await renderOpen()
     const candidates = within(sheet).getAllByTestId("rewind-why-candidate")
     expect(candidates).toHaveLength(centrefold(heavy).shortlist.length)
     expect(candidates[0]).toHaveTextContent(`${heavy.facts["archetype.name"]!.display}, your archetype`)
     expect(candidates[0]).toHaveTextContent(`${heavy.facts["hours.afterDarkShare"]!.display} of your plays started between 10 PM and 4 AM.`)
-    expect(sheet).toHaveTextContent(/For .+|Earned from your own viewing\./)
+    expect(sheet).not.toHaveTextContent("Earned from your own viewing.")
     expect(within(sheet).queryByTestId("rewind-why-disclosure")).toBeNull()
     expect(sheet).not.toHaveTextContent(/comes from a template|Every reason here/)
+  })
+
+  it("keeps a stored custom dedication", async () => {
+    const copy = RewindCopyV3Wire.parse(fixture.copy)
+    const dedication = "For the evenings you had to yourself."
+    const sheet = await renderOpen(jest.fn(), { ...copy, archetype: { ...copy.archetype, dedication } })
+    expect(sheet).toHaveTextContent(dedication)
   })
 
   it("closes through the player on Escape", async () => {

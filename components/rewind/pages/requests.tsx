@@ -8,7 +8,8 @@ import { headline } from "@/lib/wrapped/copy/templates"
 
 import { CopyText } from "./copy-text"
 import { FittedLines } from "./fitted-lines"
-import { deckText, type PageProps } from "./issue-context"
+import type { PageProps } from "./issue-context"
+import { PageDeck } from "./page-deck"
 import { Ledger } from "./ledger"
 import { axes, MEASURE, u, ut } from "./units"
 
@@ -28,9 +29,7 @@ export function RequestsPage({ data, issue }: PageProps<RequestsData>) {
       <h2 tabIndex={-1} className="font-lead outline-none" style={{ fontSize: u(34), lineHeight: 1.05 }}>
         <CopyText text={headline("requests", facts)} source={facts} />
       </h2>
-      <p style={{ fontSize: u(18.5), lineHeight: 1.3, marginTop: u(12) }}>
-        <CopyText text={deckText(issue, "requests")} source={facts} />
-      </p>
+      <PageDeck issue={issue} slot="requests" printed={["requests.made", ...data.lines]} style={{ fontSize: u(18.5), lineHeight: 1.3, marginTop: u(12) }} />
       <RewindFigure summary={requestsPage.srSummary(data, facts)} className="mt-auto">
         <div aria-hidden className="border-t-2 border-dashed border-current" style={{ paddingTop: u(14), fontSize: u(17) }}>
           <Ledger

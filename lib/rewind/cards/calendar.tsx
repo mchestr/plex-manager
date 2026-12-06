@@ -18,8 +18,8 @@ import { calendarGrid } from "@/lib/rewind/viz/calendar"
 import type { CardInput } from "@/lib/wrapped/data/share-safe"
 
 import { cardInk, Frame, type CardInk } from "./frame"
-import { CardHeadline, LABEL, Stat } from "./parts"
-import { CARD_MEASURE, Graphic, Line } from "./type"
+import { CardHeadline, Stat } from "./parts"
+import { CARD_MEASURE, Graphic } from "./type"
 
 const CELL = 26
 const GAP = 4
@@ -79,7 +79,6 @@ export function CalendarCard(input: CardInput): ReactElement {
         {streak ? <Stat value={streak} label="longest streak" width={290} /> : null}
         {biggest ? <Stat value={biggest} label={biggestOn ? `on ${biggestOn}, the biggest day` : "the biggest day"} width={290} /> : null}
       </div>
-      <Line text={`One row per month of ${input.year}, one square per day`} face={{ ...LABEL, size: 27, measure: CARD_MEASURE }} style={{ marginTop: 36 }} />
     </Frame>
   )
 }

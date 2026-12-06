@@ -28,6 +28,7 @@ interface SpreadChromeProps {
   playing: boolean
   /** Sharing is offered (not in preview mode). */
   share: boolean
+  shareLabel?: string
   closeHref: Route
   notes: readonly ArticleBlock[]
   /** The Notes once the quiz is answered or skipped, when they differ (P8.4). */
@@ -82,6 +83,7 @@ export function SpreadChrome(props: SpreadChromeProps) {
         playing={props.playing}
         onTogglePlay={props.onTogglePlay}
         share={props.share && type !== "back-cover"}
+        shareLabel={props.shareLabel}
         onShare={props.onShare}
         onSettings={props.onSettings}
         closeHref={props.closeHref}

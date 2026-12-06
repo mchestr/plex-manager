@@ -44,6 +44,8 @@ import { RecordShareProvider, useRecordView, type ViewTracking } from "./use-rec
 
 /** @public P5.1 builds the page list. */
 export interface StoryStagePage {
+  /** Index on the stored issue’s progress scale, shared by both cuts. */
+  viewIndex?: number
   type: RewindPageType
   /** The page body: a Server Component, typeset on the server, with the page's `h2`. */
   content: ReactNode
@@ -72,6 +74,7 @@ interface StoryStageProps {
   /** The member's hidden titles and the hide actions (P7.7); without them, and in preview mode, no Hide controls show. */
   hide?: HideSetup
   /** A sheet to open on load: `?sheet=share` opens Share over the cover, paused. */
+  initialCut?: "full" | "pocket"
   initialSheet?: SheetName
   /**
    * `preview`: an admin's dry run (P7.10), under a Preview banner, with no sharing.
@@ -138,7 +141,7 @@ export function StoryStage({ share, hide, ...props }: StoryStageProps) {
   )
 }
 
-const kindsOf = (pages: readonly StoryStagePage[]) => pages.map((page) => pageKind(pageMeta[page.type].dwell))
+const kindsOf = (pages: readonly StoryStagePage[]) => pages.map((page, index) => page.type === "centrefold" && index === pages.length - 1 ? "end" : pageKind(pageMeta[page.type].dwell))
 
 function Stage({
   pages: fullPages,
@@ -148,6 +151,7 @@ function Stage({
   archetype,
   closeHref,
   copy,
+  initialCut,
   initialSheet,
   mode = "member",
   articleHref: articleHrefProp,
@@ -166,7 +170,7 @@ function Stage({
   const inFrame = framed && !fullscreen.active
   const fit = useFitStage(root, safeArea, inFrame)
   const prefs = useRewindPrefs()
-  const [cut, chooseCut] = useStoryCut(year)
+  const [cut, chooseCut] = useStoryCut(year, initialCut)
   const pages = cut === "pocket" && pocket ? pocket : fullPages
   const entries = pages.map((page) => pageMeta[page.type])
   const { state, send: sendPlayer } = useStoryPlayer(kindsOf(pages), prefs.autoplay)
@@ -196,11 +200,12 @@ function Stage({
   // Both previews: no sharing (and, from P7.7 and P7.14, no hiding and no views).
   const preview = mode !== "member"
   const playing = state.mode === "playing" || (["holding", "interacting", "sheet"].includes(state.mode) && state.resumeTo === "playing")
-  const articleHref = articleHrefProp ?? (`/rewind/${year}/read` as Route)
+  const articleBase = articleHrefProp ?? `/rewind/${year}/read`
+  const articleHref = (pocket && cut === "full" ? `${articleBase}${articleBase.includes("?") ? "&" : "?"}cut=full` : articleBase) as Route
   const pageLabel = (i: number) => `Page ${i + 1} of ${pages.length}: ${entries[i].name}`
   const { announcement, focusHandlers } = useStageA11y({ pagesRef, state, send, pageLabel })
   usePerfProbe(state.index)
-  const recordShare = useRecordView(mode === "member" ? (views ?? null) : null, state.index)
+  const recordShare = useRecordView(mode === "member" ? (views ?? null) : null, pages[state.index].viewIndex ?? state.index)
 
   // Registry entries are module constants, so the ink changes only with the page.
   useEffect(() => {

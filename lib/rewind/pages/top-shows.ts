@@ -7,7 +7,7 @@
  * @module lib/rewind/pages/top-shows
  */
 
-import { andList, deckBlock, heading, plain, type ArticleBlock } from "@/lib/rewind/article/blocks"
+import { andList, deckBlock, heading, paragraph, plain, type ArticleBlock } from "@/lib/rewind/article/blocks"
 import { formatHero, formatRewindDuration } from "@/lib/rewind/format"
 import type { NotesContext, PageDefinition } from "@/lib/rewind/registry"
 import { headline } from "@/lib/wrapped/copy/templates"
@@ -27,6 +27,14 @@ export function countedMonths(facts: RewindFactsV3): number {
   if (isWholeYear(facts)) return 12
   const through = facts["window.through"]?.value
   return typeof through === "string" ? Number(through.slice(5, 7)) : 12
+}
+
+/** The winning show led during every month covered by the issue. */
+export function ledEveryMonth(facts: RewindFactsV3): boolean {
+  const winner = facts["series[1].title"]?.value
+  const months = countedMonths(facts)
+  if (!winner || months < 2 || facts["race.leadChanges"]?.value !== 0) return false
+  return Array.from({ length: months }, (_, i) => facts[`race.leader[${i + 1}]` as FactId]?.value).every((leader) => leader === winner)
 }
 
 /** "September" or "Sep". */
@@ -106,7 +114,9 @@ export const topShowsPage: PageDefinition<TopShowsData> = {
     const printed = data.rows.flatMap((_row, i) => [seriesFact(i, "title"), seriesFact(i, "minutes")])
     return [
       heading(headline("top-shows", facts), facts),
-      ...deckBlock(pageDeck(ctx, facts, "topShows"), facts, printed),
+      ...(ledEveryMonth(facts) && !ctx.pages.some((p) => p.type === "race")
+        ? [paragraph("{{fact:series[1].title}} led every month.", facts)]
+        : deckBlock(pageDeck(ctx, facts, "topShows"), facts, printed)),
       {
         kind: "table",
         table: {

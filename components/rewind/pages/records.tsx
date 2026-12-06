@@ -1,15 +1,15 @@
 import type { CSSProperties } from "react"
 
-import { recordCell } from "@/lib/rewind/pages/records"
+import { recordCell, CELL_FACTS } from "@/lib/rewind/pages/records"
 import type { RecordsData } from "@/lib/rewind/pages/records.schema"
 import { fitLines } from "@/lib/rewind/typeset/fit-lines"
 import { pageMetrics } from "@/lib/rewind/typeset/metrics"
 import { headline } from "@/lib/wrapped/copy/templates"
 
-import { CopyText } from "./copy-text"
 import { FittedLines } from "./fitted-lines"
 import { SentenceHeadline } from "./headline"
-import { deckText, type PageProps } from "./issue-context"
+import type { PageProps } from "./issue-context"
+import { PageDeck } from "./page-deck"
 import { axes, u, ut } from "./units"
 
 /** A cell's measure: half the artboard's, less the rule and the padding. */
@@ -25,20 +25,20 @@ const CELL_MEASURE = 155
  */
 export function RecordsPage({ data, issue }: PageProps<RecordsData>) {
   const { facts } = issue
+  const featured = issue.cut === "pocket" ? data.stamp : null
+  const cells = featured ? [featured] : data.cells
   return (
     <div className="flex h-full flex-col font-text" style={{ padding: `${u(4)} ${u(16)} ${u(12)}` }} data-testid="rewind-page-records">
       <SentenceHeadline text={headline("records", facts)} />
-      <p style={{ fontSize: u(18), lineHeight: 1.3, marginTop: u(8) }}>
-        <CopyText text={deckText(issue, "records")} source={facts} />
-      </p>
-      <dl className="mt-auto grid grid-cols-2 border-t-[1.5px] border-current" data-testid="rewind-records-box">
-        {data.cells.map((cell, i) => {
+      {!featured && <PageDeck issue={issue} slot="records" printed={cells.flatMap((cell) => CELL_FACTS[cell])} style={{ fontSize: u(18), lineHeight: 1.3, marginTop: u(8) }} />}
+      <dl className={featured ? "my-auto" : "mt-auto grid grid-cols-2 border-t-[1.5px] border-current"} data-testid="rewind-records-box">
+        {cells.map((cell, i) => {
           const { numeral, label } = recordCell(cell, data, facts)
-          const fit = fitLines(numeral, { role: "nameplate", metrics: pageMetrics, weight: 900, measure: CELL_MEASURE, maxLines: 1, sizeMin: 28, sizeMax: 60, tnum: true })
+          const fit = fitLines(numeral, { role: "nameplate", metrics: pageMetrics, weight: 900, measure: featured ? 310 : CELL_MEASURE, maxLines: 1, sizeMin: 28, sizeMax: featured ? 112 : 60, tnum: true })
           return (
             <div
               key={cell}
-              className="rw-stagger relative flex flex-col-reverse justify-end border-b-[1.5px] border-current odd:border-r-[1.5px]"
+              className={featured ? "relative flex flex-col-reverse" : "rw-stagger relative flex flex-col-reverse justify-end border-b-[1.5px] border-current odd:border-r-[1.5px]"}
               style={{ padding: `${u(10)} ${u(8)}`, gap: u(4), minHeight: u(120), "--rw-i": i } as CSSProperties}
               data-testid="rewind-record-cell"
               data-cell={cell}
@@ -56,7 +56,7 @@ export function RecordsPage({ data, issue }: PageProps<RecordsData>) {
               </dt>
               <dd>
                 <FittedLines fit={fit} weight={900} tnum />
-                {data.stamp === cell && (
+                {!featured && data.stamp === cell && (
                   <>
                     <span className="sr-only">, a record against the server&apos;s median</span>
                     <span

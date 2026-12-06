@@ -66,6 +66,7 @@ test.describe('Rewind hide a title', () => {
   test('hides the No. 1 series from the row sheet, and the public link drops it at once', async ({ adminPage, browser }) => {
     await disableAutoplay(adminPage);
     await openStage(adminPage);
+    await adminPage.getByTestId('rewind-cut-full').click();
     await goToPage(adminPage, 'top-shows');
 
     await currentPage(adminPage).getByTestId('rewind-page-top-shows').getByTestId('rewind-title-button').first().click();

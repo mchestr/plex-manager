@@ -87,10 +87,7 @@ export function SoundtrackStrip({ input, ink, width, height }: { input: CardInpu
   return (
     <div style={{ display: "flex", flexDirection: "column", width }}>
       <Graphic svg={soundtrackSvg(soundtrack.bins, daily, width, height, ink.on)} width={width} height={height} />
-      <div style={{ display: "flex", justifyContent: "space-between", marginTop: 22 }}>
-        <Line text={daily ? `One line per day of ${input.year}` : `One bar per week of ${input.year}`} face={{ ...LABEL, size: 27, measure: 560 }} />
-        {windowLine ? <Line text={windowLine} face={{ ...LABEL, size: 27, measure: 360 }} /> : null}
-      </div>
+      {windowLine && <Line text={windowLine} face={{ ...LABEL, size: 27, measure: width }} style={{ marginTop: 22 }} />}
     </div>
   )
 }

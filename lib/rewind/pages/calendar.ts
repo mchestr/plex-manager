@@ -30,9 +30,9 @@ const DAY_MS = 86_400_000
 /** Days played out of the window's days: the calendar's line, and the cover's in an issue without the calendar. */
 export const DAYS_PLAYED = "You pressed play on {{fact:days.active}} of {{fact:window.elapsedDays}}."
 
-/** The facts {@link calendarLine} can print, so the deck never repeats one. */
-const CALENDAR_LINE_FACTS = [
-  "days.active", "window.elapsedDays", "streak.longest.days", "streak.longest.from", "streak.longest.to",
+/** Facts shown in the grid’s key and the article’s calendar summary. */
+export const CALENDAR_KEY_FACTS = [
+  "streak.longest.days", "streak.longest.from", "streak.longest.to",
   "days.biggest.date", "days.biggest.minutes", "days.longestGap.days", "days.longestGap.month",
 ]
 
@@ -114,7 +114,7 @@ function dayBlocks(
     label: display("month", month, ctx),
     days: rows.filter((row) => row.month === month),
   }))
-  const caption = `Every day from ${shown(facts, "window.from")} to ${shown(facts, "window.through")}, a row per month. Use the arrow keys to move. Press Enter to read a day.`
+  const caption = `${shown(facts, "window.from")} to ${shown(facts, "window.through")}. Use the arrow keys to move. Press Enter to read a day.`
   return [{ kind: "calendar", caption, tables, months }]
 }
 
@@ -181,7 +181,7 @@ export const calendarPage: PageDefinition<CalendarData> = {
     const line = calendarLine(facts)
     return [
       heading(headline("calendar", facts), facts),
-      ...deckBlock(pageDeck(ctx, facts, "calendar"), facts, CALENDAR_LINE_FACTS),
+      ...deckBlock(pageDeck(ctx, facts, "calendar"), facts, ["days.active", "window.elapsedDays", ...CALENDAR_KEY_FACTS]),
       ...(line ? [paragraph(line, facts)] : []),
       { kind: "table", table: daysByMonthTable(data, facts, ctx) },
     ]

@@ -4,9 +4,10 @@ import { formatRewindDuration, pluralWord } from "@/lib/rewind/format"
 import { has, num, shown } from "@/lib/rewind/pages/facts"
 import type { GuessData } from "@/lib/rewind/pages/guess.schema"
 import type { TopShowsData } from "@/lib/rewind/pages/top-lists.schema"
-import { countedMonths, monthName, seriesFact } from "@/lib/rewind/pages/top-shows"
+import { countedMonths, ledEveryMonth, monthName, seriesFact } from "@/lib/rewind/pages/top-shows"
 import { fitLines } from "@/lib/rewind/typeset/fit-lines"
 import { pageMetrics } from "@/lib/rewind/typeset/metrics"
+import { addsFact } from "@/lib/wrapped/copy/render-copy"
 import { copyLocals, headline, quizCallback } from "@/lib/wrapped/copy/templates"
 import type { RewindFactsV3 } from "@/lib/wrapped/facts/catalogue"
 
@@ -58,7 +59,9 @@ function activeMonths(monthly: readonly number[], facts: RewindFactsV3, locale: 
 
 /** The deck, or after the quiz the callback naming the guess (series quizzes only: the No. 1 here is the answer). */
 function Deck({ issue }: { issue: IssueContext }) {
-  const deck = <CopyText text={deckText(issue, "topShows")} source={issue.facts} />
+  const { facts } = issue
+  const text = ledEveryMonth(facts) ? "{{fact:series[1].title}} led every month." : deckText(issue, "topShows")
+  const deck = addsFact(text) ? <CopyText text={text} source={facts} /> : null
   const guess = issue.pages.find((page) => page.type === "guess")?.data as GuessData | undefined
   const callbacks = guess?.kind === "series"
     ? Object.fromEntries(
@@ -144,7 +147,7 @@ export function TopShowsPage({ data, issue }: PageProps<TopShowsData>) {
     <div className="flex h-full flex-col font-text" style={{ padding: `${u(4)} ${u(16)} 0` }} data-testid="rewind-page-top-shows">
       <SentenceHeadline text={headline("top-shows", facts)} />
       <Gap px={8} />
-      <p style={{ fontSize: u(18), lineHeight: 1.3 }} data-testid="rewind-top-shows-deck">
+      <p className="empty:hidden" style={{ fontSize: u(18), lineHeight: 1.3 }} data-testid="rewind-top-shows-deck">
         <Deck issue={issue} />
       </p>
       <Gap px={12} />

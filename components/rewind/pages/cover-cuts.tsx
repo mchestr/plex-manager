@@ -14,14 +14,7 @@ export interface Cut {
   meta: string
 }
 
-/**
- * The cover's cut choice (design 4.3): "Read the full issue" in solid ink and
- * the pocket edition in outline, or the pocket edition alone for a pocket
- * member. Either starts the story (`CHOOSE_CUT`); Enter and the forward keys
- * open the full issue. The stage swaps to the chosen cut's pages (P7.3). The pills
- * are drawn at artboard scale with 44 px hit areas that never overlap
- * (design 4.7).
- */
+/** Start the short story or explicitly choose the full issue. */
 export function CoverCuts({ full, pocket }: { full: Cut | null; pocket: Cut }) {
   const send = usePlayerSend()
   const choose = (cut: "full" | "pocket") => () => send({ type: "CHOOSE_CUT", cut })
@@ -30,16 +23,16 @@ export function CoverCuts({ full, pocket }: { full: Cut | null; pocket: Cut }) {
 
   return (
     <div className="flex flex-col" style={{ gap: stackGap(8) }} data-rw-interactive>
+      <Button variant="ink" size="pill" className={row} style={label} data-testid="rewind-cut-pocket" onClick={choose("pocket")}>
+        <span className="font-bold">{pocket.label}</span>
+        <span className="font-medium tabular-nums">{pocket.meta}</span>
+      </Button>
       {full && (
-        <Button variant="ink" size="pill" className={row} style={label} data-testid="rewind-cut-full" onClick={choose("full")}>
+        <Button variant="ink-outline" size="pill" className={row} style={label} data-testid="rewind-cut-full" onClick={choose("full")}>
           <span className="font-bold">{full.label}</span>
           <span className="font-medium tabular-nums">{full.meta}</span>
         </Button>
       )}
-      <Button variant={full ? "ink-outline" : "ink"} size="pill" className={row} style={label} data-testid="rewind-cut-pocket" onClick={choose("pocket")}>
-        <span className="font-bold">{pocket.label}</span>
-        <span className="font-medium tabular-nums">{pocket.meta}</span>
-      </Button>
     </div>
   )
 }

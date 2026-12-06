@@ -2,11 +2,13 @@ import { RewindFigure } from "@/components/rewind/a11y/figure"
 import { centrefoldPage, graphicSummary, nameAfterLead, showsRarity, STANDING } from "@/lib/rewind/pages/centrefold"
 import type { CentrefoldData } from "@/lib/rewind/pages/centrefold.schema"
 import { has, shown } from "@/lib/rewind/pages/facts"
+import { pageMeta } from "@/lib/rewind/page-meta"
 import { fitLines } from "@/lib/rewind/typeset/fit-lines"
 import { pageMetrics } from "@/lib/rewind/typeset/metrics"
-import { headline, slotTemplate, whyReasons } from "@/lib/wrapped/copy/templates"
+import { GENERIC_DEDICATION, headline, slotTemplate, whyReasons } from "@/lib/wrapped/copy/templates"
 import type { RewindFactsV3 } from "@/lib/wrapped/facts/catalogue"
 
+import { IssueFooter } from "./back-cover-actions"
 import { CentrefoldWhy } from "./centrefold-why"
 import { CopyText } from "./copy-text"
 import { EvidenceGraphicView, RING_BASIS } from "./evidence-graphic"
@@ -91,7 +93,7 @@ function Foot({ data, issue }: { data: CentrefoldData; issue: IssueContext }) {
             standing: STANDING[i],
             reasons: candidate.reasons.map((reason, r) => <CopyText key={r} text={reason} source={facts} />),
           }))}
-          dedication={<CopyText text={dedication} source={facts} />}
+          dedication={dedication && dedication !== GENERIC_DEDICATION ? <CopyText text={dedication} source={facts} /> : null}
         />
       )}
     </div>
@@ -113,6 +115,8 @@ function Foot({ data, issue }: { data: CentrefoldData; issue: IssueContext }) {
 export function CentrefoldPage({ data, issue }: PageProps<CentrefoldData>) {
   const { facts } = issue
   const name = shown(facts, "archetype.name")
+  const ending = issue.pages.at(-1)?.type === "centrefold"
+  const reason = ending ? whyReasons(data.shortlist)[0]?.reasons[0] : undefined
   const tagline = issue.copy?.archetype.tagline ?? slotTemplate("archetype.tagline", { facts, userId: issue.userId })
 
   return (
@@ -140,12 +144,10 @@ export function CentrefoldPage({ data, issue }: PageProps<CentrefoldData>) {
       </h2>
       {name && (
         <p style={{ fontSize: u(21), lineHeight: 1.22, marginTop: u(10) }} data-testid="rewind-archetype-tagline">
-          &ldquo;
-          <CopyText text={tagline} source={facts} />
-          &rdquo;
+          <CopyText text={reason ?? tagline} source={facts} />
         </p>
       )}
-      {data.graphic && (
+      {!ending && data.graphic && (
         <RewindFigure
           summary={graphicSummary(data.graphic, facts) || centrefoldPage.srSummary(data, facts)}
           // The ring gives way first when the column runs out of height (design 4.7)
@@ -155,8 +157,11 @@ export function CentrefoldPage({ data, issue }: PageProps<CentrefoldData>) {
           <EvidenceGraphicView data={data} facts={facts} />
         </RewindFigure>
       )}
-      {data.graphic?.kind === "hour-ring" && <KeyRow graphic={data.graphic} facts={facts} />}
+      {!ending && data.graphic?.kind === "hour-ring" && <KeyRow graphic={data.graphic} facts={facts} />}
       <Foot data={data} issue={issue} />
+      {ending && (
+        <IssueFooter pages={issue.pages.map((page) => ({ folio: page.folio, name: pageMeta[page.type].name }))} returnTo={issue.returnTo} />
+      )}
       <div aria-hidden className="pointer-events-none absolute inset-0 flex overflow-hidden">
         <div data-side="left" className="rw-gate h-full w-1/2 border-r border-current/40 bg-background" />
         <div data-side="right" className="rw-gate h-full w-1/2 bg-background" />

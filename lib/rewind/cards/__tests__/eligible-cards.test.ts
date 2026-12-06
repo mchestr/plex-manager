@@ -50,8 +50,8 @@ it("lists the pocket and postcard editions' cards", () => {
 it("prints the Short list's own rows in order, and the postcard's titles without counts", () => {
   const ctx = shareContext()
   const pocket = toShareSafe(fixtures.get("pocket")!, shareOptions(), ctx).pages.find((page) => page.type === "short-list")!
-  expect(pocket.headline).toBe("Three things you made time for")
-  expect(pocket.titleIds).toHaveLength(3)
+  expect(pocket.headline).toBe("Your favorites")
+  expect(pocket.titleIds).toEqual(["series[1].title", "films[1].title"])
   const postcard = toShareSafe(fixtures.get("postcard")!, shareOptions(), shareContext({ hiddenKeys: new Set(["202"]) })).pages[0]
   expect(postcard.headline).toBe("A quiet year on Chester Family Plex")
   expect(postcard.graphic).toEqual({ kind: "titles", titles: ["Severance", "Slow Horses"] })

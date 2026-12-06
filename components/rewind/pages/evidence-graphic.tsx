@@ -54,7 +54,8 @@ function MeterGraphic({ graphic, facts }: { graphic: Extract<EvidenceGraphic, { 
       </svg>
       {m.tick !== null && (
         <p className="font-display" style={{ fontSize: ut(13), fontVariationSettings: axes(100, 600) }}>
-          The tick is the server&apos;s median.
+          <span aria-hidden className="inline-block border-l-2 border-current align-middle" style={{ height: u(12), marginRight: u(5) }} />
+          Server median
         </p>
       )}
     </div>
@@ -83,7 +84,7 @@ function DotsGraphic({ graphic, facts }: { graphic: Extract<EvidenceGraphic, { k
         ))}
       </svg>
       <p className="font-display" style={{ fontSize: ut(13), fontVariationSettings: axes(100, 600), marginTop: u(6) }}>
-        {graphic.weekends ? `One dot a day, Monday at the top. Solid: a weekend you pressed play, ${shown(facts, "days.weekendShare")} of your plays.` : `One dot a day. Solid: the ${shown(facts, "days.active")} days you pressed play.`}
+        {graphic.weekends ? `${shown(facts, "days.weekendShare")} of your plays were on weekends.` : `You watched on ${shown(facts, "days.active")} days.`}
       </p>
     </div>
   )

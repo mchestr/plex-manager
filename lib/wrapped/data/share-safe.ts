@@ -38,7 +38,7 @@ import { soundtrack, yearDays } from "@/lib/rewind/viz/soundtrack"
 import { getArchetype } from "@/lib/wrapped/archetypes/catalogue"
 import { POSTER_LINES } from "@/lib/wrapped/copy/poster-lines"
 import { renderCopyText, tokenIds } from "@/lib/wrapped/copy/render-copy"
-import { copyLocals, headline, postcardHeadline, posterLineTemplate, shortListHeadline, titleFreeHeadline } from "@/lib/wrapped/copy/templates"
+import { copyLocals, headline, postcardHeadline, posterLineTemplate, FAVORITES_HEADING, titleFreeHeadline } from "@/lib/wrapped/copy/templates"
 import { FACTS, type FactId, type RewindFactsV3 } from "@/lib/wrapped/facts/catalogue"
 import type { RewindDataV3 } from "@/lib/wrapped/data/schema-v3"
 
@@ -218,9 +218,9 @@ function archetypeOf(rewind: RewindDataV3, ctx: ShareContext): ShareSafePage["ar
 }
 
 /** The page's headline from its published facts only, else its title-free line; the short editions' pages have their own. */
-function cardHeadline(page: RewindPageType, allowed: RewindFactsV3, year: number, edition: { titles: number; brand: string | null }): string {
-  if (page === "short-list") return shortListHeadline(edition.titles)
-  if (page === "postcard") return edition.brand ? postcardHeadline(edition.brand).slice(0, 200) : "A quiet year"
+function cardHeadline(page: RewindPageType, allowed: RewindFactsV3, year: number, brand: string | null): string {
+  if (page === "short-list") return FAVORITES_HEADING
+  if (page === "postcard") return brand ? postcardHeadline(brand).slice(0, 200) : "A quiet year"
   const firstTitle = allowed["bookends.first.title"]?.display
   const source = { ...allowed, ...copyLocals({ year, firstTitle }) }
   const template = headline(page, allowed)
@@ -257,7 +257,7 @@ function projectPage(type: SharePageType, { rewind, options, ctx, keys, hidden, 
 
   return {
     type,
-    headline: cardHeadline(type, allowed, rewind.year, { titles: titleIds.length, brand }),
+    headline: cardHeadline(type, allowed, rewind.year, brand),
     facts: Object.fromEntries(ids.filter((id) => !isTitle(id)).map((id) => [id, { display: rewind.facts[id]!.display }])),
     titles: titleIds.map((id) => rewind.facts[id]!.display.slice(0, 200)),
     titleIds,

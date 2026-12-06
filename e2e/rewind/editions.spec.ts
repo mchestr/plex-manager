@@ -13,12 +13,14 @@ test.describe('Rewind editions', () => {
   test.beforeAll(seedRewind);
   test.afterAll(clearRewindSeed);
 
-  test('the heavy member picks the pocket edition and gets six pages', async ({ page, signIn }) => {
+  test('the heavy member starts in Pocket and can choose the full issue', async ({ page, signIn }) => {
     await signIn(REWIND_MEMBERS.heavy.id);
     await disableAutoplay(page);
     await openStage(page);
 
-    await page.getByTestId('rewind-cut-pocket').click();
+    await expect(page.getByTestId('rewind-folio')).toContainText('01/06');
+    await page.getByTestId('rewind-stage').focus();
+    await page.keyboard.press('Enter');
     const folio = page.getByTestId('rewind-folio');
     await expect(folio).toContainText('02/06');
     await page.keyboard.press('ArrowLeft');
@@ -39,6 +41,6 @@ test.describe('Rewind editions', () => {
     await expect(page.getByTestId('rewind-cut-full')).toHaveCount(0);
     await expect(page.getByTestId('rewind-cut-pocket')).toBeVisible();
     await page.getByTestId('rewind-cut-pocket').click();
-    await expect(page.getByTestId('rewind-folio')).toContainText('02/06');
+    await expect(page.getByTestId('rewind-folio')).toContainText('02/05');
   });
 });

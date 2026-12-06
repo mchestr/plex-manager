@@ -77,13 +77,13 @@ describe("lib/rewind/registry", () => {
     expect(LATER_PAGES).toEqual([])
   })
 
-  it("runs about 2 min 20 s for the full issue and about 40 s for the pocket edition", () => {
+  it("runs about 2 min 20 s for the full issue and about 27 s to the pocket poster", () => {
     const full = issueDurationMs(issuePages.map((p) => p.type))
     expect(full).toBe(140_140)
     expect(Math.abs(full - 140_000)).toBeLessThan(5_000)
 
     // Short list (P7.3) holds for 9 s, as Top shows does.
-    expect(Math.abs(issueDurationMs(POCKET_ESTIMATE) - 40_000)).toBeLessThan(2_000)
+    expect(Math.abs(issueDurationMs(POCKET_ESTIMATE) - 27_000)).toBeLessThan(2_000)
     expect(issueDurationMs([])).toBe(0)
   })
 })

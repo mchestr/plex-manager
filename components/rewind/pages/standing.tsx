@@ -1,5 +1,5 @@
 import { RewindFigure } from "@/components/rewind/a11y/figure"
-import { num } from "@/lib/rewind/pages/facts"
+import { num, shown } from "@/lib/rewind/pages/facts"
 import { COMMUNITY_LABELS, namesPercentile, standingPage } from "@/lib/rewind/pages/standing"
 import type { StandingData } from "@/lib/rewind/pages/standing.schema"
 import { fitLines } from "@/lib/rewind/typeset/fit-lines"
@@ -9,7 +9,8 @@ import { headline } from "@/lib/wrapped/copy/templates"
 
 import { CopyText } from "./copy-text"
 import { FittedLines } from "./fitted-lines"
-import { deckText, type PageProps } from "./issue-context"
+import type { PageProps } from "./issue-context"
+import { PageDeck } from "./page-deck"
 import { Ledger } from "./ledger"
 import { axes, MEASURE, u, ut } from "./units"
 
@@ -92,13 +93,12 @@ export function StandingPage({ data, issue }: PageProps<StandingData>) {
         <div aria-hidden>
           <MemberStrip members={num(facts, "standing.members")} rank={data.rank} />
           <p className="font-display" style={{ fontSize: ut(13), fontVariationSettings: axes(100, 600), marginTop: u(6) }}>
-            One mark per member, most hours first. Yours is solid.
+            <span className="inline-block bg-current align-middle" style={{ width: u(4), height: u(12), marginRight: u(5) }} />
+            {namesPercentile(facts) ? `#${data.rank} of ${shown(facts, "standing.members")} by watch time` : "You"}
           </p>
         </div>
       </RewindFigure>
-      <p style={{ fontSize: u(18.5), lineHeight: 1.3, marginTop: u(14) }}>
-        <CopyText text={deckText(issue, "standing")} source={facts} />
-      </p>
+      <PageDeck issue={issue} slot="standing" printed={["standing.percentile", "standing.members", ...data.community]} style={{ fontSize: u(18.5), lineHeight: 1.3, marginTop: u(14) }} />
       {data.community.length > 0 && (
         <section className="mt-auto border-[1.5px] border-current" style={{ padding: `${u(10)} ${u(12)}`, fontSize: u(16) }} aria-labelledby="rewind-standing-community">
           <h3 id="rewind-standing-community" className="font-display" style={{ fontSize: ut(14), fontVariationSettings: axes(100, 760), marginBottom: u(8) }}>

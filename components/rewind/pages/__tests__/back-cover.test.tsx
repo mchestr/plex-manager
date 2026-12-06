@@ -80,16 +80,11 @@ describe("billingBlock", () => {
 })
 
 describe("18 Back cover", () => {
-  it("names the member, prints the billing block and its list and the soundtrack note, with no words disclosure", () => {
-    const issue = issues.heavy
-    renderPage(issue)
+  it("finishes a posterless issue without repeating the credits and daily chart", () => {
+    renderPage(issues.heavy)
     expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("That was your 2026, Mike.")
-    const list = screen.getByTestId("rewind-billing-list")
-    const { entries } = block(issue.facts)
-    expect(within(list).getAllByRole("definition").map((dd) => dd.textContent)).toEqual(entries.map((e) => e.detail))
-    expect(within(list).getByText("Mike")).toBeInTheDocument()
-    expect(screen.getAllByTestId("rewind-billing-line").length).toBeGreaterThanOrEqual(6)
-    expect(flat(document.body.textContent!)).toContain("One line per day, January 1 to November 30.")
+    expect(screen.queryByTestId("rewind-billing-list")).toBeNull()
+    expect(screen.queryByTestId("rewind-figure")).toBeNull()
     expect(document.body.textContent).not.toMatch(/final cut|still being written/i)
     expect(screen.queryByTestId("rewind-back-cover-disclosure")).toBeNull()
     expect(document.body).not.toHaveTextContent(/comes from a template|written by AI/)

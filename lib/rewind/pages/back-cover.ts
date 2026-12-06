@@ -1,29 +1,13 @@
-/**
- * 18 Back cover (design 4.3): the whole year on one page, then sharing and a
- * clean exit. Always kept. Its data is the soundtrack's daily minutes; the
- * billing block (`lib/rewind/billing-block.ts`) reads facts and the selected
- * list at render.
- *
- * @module lib/rewind/pages/back-cover
- */
+/** Fallback ending and the original credits card for stored issues. */
 
-import { heading, paragraph, plain } from "@/lib/rewind/article/blocks"
-import { billingBlock } from "@/lib/rewind/billing-block"
+import { heading, paragraph } from "@/lib/rewind/article/blocks"
 import type { PageDefinition } from "@/lib/rewind/registry"
 import { copyLocals, headline } from "@/lib/wrapped/copy/templates"
 import type { RewindFactsV3 } from "@/lib/wrapped/facts/catalogue"
 
 import { BackCoverDataSchema, type BackCoverData } from "./back-cover.schema"
-import { has, isWholeYear, issueYear, shown, volumeLine } from "./facts"
+import { volumeLine } from "./facts"
 import { ratingKeyOf } from "./title-key"
-
-/** The page's measure in artboard px; the billing block's lines are justified to it. */
-const MEASURE = 358
-
-/** The soundtrack's caption: the days the issue counts, "January 1 to November 30" or the whole year. */
-export function backCoverCaption(facts: RewindFactsV3): string {
-  return isWholeYear(facts) ? "One line per day, the whole year." : `One line per day, ${shown(facts, "window.from")} to ${shown(facts, "window.through")}.`
-}
 
 /** "Chester Family Plex Rewind 2026, Vol. 4, No. K7Q4". */
 export const colophon = (facts: RewindFactsV3, issue: { serverName: string; year: number }) =>
@@ -35,24 +19,11 @@ export const backCoverPage: PageDefinition<BackCoverData> = {
     keys: { series: stats.titles.series.slice(0, 3).map((s) => s.key), film: stats.titles.films[0]?.key ?? null },
   }),
   schema: BackCoverDataSchema,
-  srSummary: (data, facts) => {
-    const days = has(facts, "days.active") ? shown(facts, "days.active") : "0"
-    return `The soundtrack of ${issueYear(facts)} again: one line for each day, ${days} of ${data.minutes.length} days with something played.`
-  },
-  // The heading and the billing as credits: the soundtrack's days are the calendar's, and the colophon is the masthead.
+  srSummary: () => "The end of your Rewind.",
   article: (_data, facts, ctx) => {
-    const block = billingBlock(facts, {
-      serverName: ctx.serverName,
-      named: true,
-      showtime: ctx.pages.some((page) => page.type === "clock"),
-      locale: ctx.locale,
-      measure: MEASURE,
-      metrics: ctx.metrics,
-    })
     const signOff = ctx.copy?.signOff
     return [
       heading(headline("back-cover", facts), { ...facts, ...copyLocals({ year: ctx.year }) }),
-      { kind: "definitionList", label: "The billing", entries: block.entries.map((entry) => ({ term: entry.term, detail: plain(entry.detail) })) },
       ...(signOff ? [paragraph(signOff, facts)] : []),
     ]
   },

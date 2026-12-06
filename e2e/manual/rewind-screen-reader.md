@@ -33,7 +33,7 @@ Swipe right or left moves between elements; double-tap activates; the rotor
 2. **First focusable element.** Swipe to the first element of the stage.
    Expect "Read as an article, link".
 3. **Choose a cut.** Swipe to the cut choice. Expect each option read with
-   its state. Double-tap "Read the full issue". Expect "Page 2 of N: …" read once,
+   its state. Double-tap "Full issue". Expect "Page 2 of N: …" read once,
    by its heading.
 4. **Member-started turns.** With a three-finger swipe left (or the Next
    control), turn three pages. Expect each new page's heading read once

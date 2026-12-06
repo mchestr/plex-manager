@@ -10,7 +10,8 @@ import { headline } from "@/lib/wrapped/copy/templates"
 import type { FactId } from "@/lib/wrapped/facts/catalogue"
 
 import { CopyText } from "./copy-text"
-import { deckText, type IssueContext, type PageProps } from "./issue-context"
+import type { IssueContext, PageProps } from "./issue-context"
+import { PageDeck } from "./page-deck"
 import { axes, u, ut } from "./units"
 
 interface Listing {
@@ -116,9 +117,7 @@ export function NextYearPage({ data, issue }: PageProps<NextYearData>) {
       <h2 tabIndex={-1} className="font-lead outline-none" style={{ fontSize: u(36), lineHeight: 1.05 }}>
         {headline("next-year", facts)}
       </h2>
-      <p style={{ fontSize: u(18.5), lineHeight: 1.3, marginTop: u(10) }}>
-        <CopyText text={deckText(issue, "nextYear")} source={facts} />
-      </p>
+      <PageDeck issue={issue} slot="nextYear" style={{ fontSize: u(18.5), lineHeight: 1.3, marginTop: u(10) }} />
       <Part part="leftForLater" rows={rows.leftForLater} heading={false} />
       <Part part="returning" rows={rows.returning} heading />
       <Part part="picks" rows={rows.picks} heading />

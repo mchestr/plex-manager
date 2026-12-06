@@ -68,7 +68,7 @@ test.describe('Rewind story axe', () => {
         test.setTimeout(180_000);
         await signIn(REWIND_MEMBERS[fixture].id);
         await page.setViewportSize(viewport);
-        await openStage(page);
+        await openStage(page, { cut: 'full' });
         const total = await pageCount(page);
         for (let i = 0; i < total; i++) {
           if (i === 1) await chooseCut(page);
@@ -84,7 +84,7 @@ test.describe('Rewind story axe', () => {
   test('every sheet', async ({ page, signIn }) => {
     test.setTimeout(120_000);
     await signIn(REWIND_MEMBERS.median.id);
-    await openStage(page);
+    await openStage(page, { cut: 'full' });
     const stage = page.getByTestId('rewind-stage');
 
     await scanSheet(page, 'rewind-settings-sheet', () => page.getByTestId('rewind-settings').click());
@@ -99,7 +99,6 @@ test.describe('Rewind story axe', () => {
     await goToPage(page, 'centrefold');
     await scanSheet(page, 'rewind-why-sheet', () => currentPage(page).getByTestId('rewind-archetype-why').click());
 
-    await goToPage(page, 'back-cover');
     await scanSheet(page, 'rewind-contents-sheet', () => currentPage(page).getByTestId('rewind-contents').click());
     await expect(stage).toBeVisible();
   });
@@ -109,7 +108,7 @@ test.describe('Rewind story axe', () => {
     test.setTimeout(120_000);
     await signIn(REWIND_MEMBERS.heavy.id);
     await page.setViewportSize({ width: 1440, height: 900 });
-    await openStage(page);
+    await openStage(page, { cut: 'full' });
     await expect(page.getByTestId('rewind-spread')).toBeVisible();
     const total = await pageCount(page);
     for (let i = 0; i < total; i++) {
@@ -119,7 +118,7 @@ test.describe('Rewind story axe', () => {
       await expectNoViolations(page, `spread page ${i + 1} (${type})`);
     }
     // goToPage only turns forward, so start again from the cover.
-    await openStage(page);
+    await openStage(page, { cut: 'full' });
     await goToPage(page, 'top-shows');
     await page.getByTestId('rewind-notes-table-toggle').click();
     await expectNoViolations(page, 'spread Notes as a table');
@@ -128,7 +127,7 @@ test.describe('Rewind story axe', () => {
   test('the article offer below the scale floor', async ({ page, signIn }) => {
     await signIn(REWIND_MEMBERS.heavy.id);
     await page.setViewportSize({ width: 375, height: 548 });
-    expect(await openStage(page, { offer: 'leave' })).toBe(true);
+    expect(await openStage(page, { cut: 'full', offer: 'leave' })).toBe(true);
     await expect(page.getByTestId('rewind-article-offer')).toBeVisible();
     await expectNoViolations(page, 'rewind-article-offer');
   });

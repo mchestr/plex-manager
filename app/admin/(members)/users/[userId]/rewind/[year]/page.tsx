@@ -97,7 +97,8 @@ export default async function AdminUserRewindPage({ params, searchParams }: Prev
   const here = userRewind(userId, year)
   // An admin shares their own Rewind from the member view; the preview's share sheet links there.
   const ownRewindHref = userId === gate.session.user.id ? (`/rewind/${year}?sheet=share` as Route) : undefined
-  const reading = view.kind === "issue" && (await searchParams).view === "article"
+  const query = await searchParams
+  const reading = view.kind === "issue" && query.view === "article"
   const articleHref = `${here}?view=article` as Route
   const toggle = view.kind === "issue" ? (reading ? { href: here, label: "Play the story" } : { href: articleHref, label: "Read as an article" }) : null
   const edition = view.kind === "issue" ? view.data.edition : row?.edition
@@ -131,7 +132,7 @@ export default async function AdminUserRewindPage({ params, searchParams }: Prev
         {view.kind === "issue" ? (
           reading ? (
             <div className="overflow-hidden rounded-lg border border-border" data-testid="admin-rewind-preview-article">
-              <AdminRewindArticle data={view.data} userId={userId} />
+              <AdminRewindArticle data={view.data} userId={userId} cut={query.cut === "full" ? "full" : "pocket"} />
             </div>
           ) : (
             <div

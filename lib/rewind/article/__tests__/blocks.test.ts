@@ -76,8 +76,8 @@ describe("deckBlock", () => {
     expect(deckBlock("That's {{fact:time.totalHours}} hours.", facts, ["time.totalHours"])).toEqual([])
   })
 
-  it("keeps a token-free deck, and a deck with one new fact", () => {
-    expect(deckBlock("Here's to more of it.", facts, ["time.totalHours"])).toHaveLength(1)
+  it("only keeps a deck that adds a new fact", () => {
+    expect(deckBlock("Here's to more of it.", facts, ["time.totalHours"])).toEqual([])
     const [block] = deckBlock("{{fact:time.totalHours}} hours, or {{fact:time.daysHours}}.", facts, ["time.totalHours"])
     expect(block.kind === "paragraph" && textOf(block.text)).toBe("1,307 hours, or 54\u00A0days, 11\u00A0hours.")
   })

@@ -3,7 +3,7 @@ import { useId } from "react"
 
 import { RewindFigure } from "@/components/rewind/a11y/figure"
 import { formatDayMonth } from "@/lib/rewind/format"
-import { calendarDayRows, calendarDays, calendarPage, GRID_ACTIVE_DAYS } from "@/lib/rewind/pages/calendar"
+import { calendarDayRows, calendarDays, calendarPage, GRID_ACTIVE_DAYS, CALENDAR_KEY_FACTS } from "@/lib/rewind/pages/calendar"
 import type { CalendarData } from "@/lib/rewind/pages/calendar.schema"
 import { has, num, shown } from "@/lib/rewind/pages/facts"
 import { calendarGrid, type CalendarCell } from "@/lib/rewind/viz/calendar"
@@ -12,7 +12,8 @@ import type { RewindFactsV3 } from "@/lib/wrapped/facts/catalogue"
 
 import { CopyText } from "./copy-text"
 import { HatchDefs } from "./hatch"
-import { deckText, type PageProps } from "./issue-context"
+import type { PageProps } from "./issue-context"
+import { PageDeck } from "./page-deck"
 import { axes, u, ut } from "./units"
 
 // "Pick a day" (P8.3) loads as its own chunk, only on an issue whose flag is on.
@@ -113,9 +114,7 @@ export function CalendarPage({ data, issue }: PageProps<CalendarData>) {
       <h2 tabIndex={-1} className="font-lead outline-none" style={{ fontSize: u(40), lineHeight: 1.02, letterSpacing: "-0.01em" }}>
         <CopyText text={headline("calendar", facts)} source={facts} />
       </h2>
-      <p style={{ fontSize: u(18.5), lineHeight: 1.3, marginTop: u(12) }}>
-        <CopyText text={deckText(issue, "calendar")} source={facts} />
-      </p>
+      <PageDeck issue={issue} slot="calendar" printed={played.length >= GRID_ACTIVE_DAYS ? CALENDAR_KEY_FACTS : []} style={{ fontSize: u(18.5), lineHeight: 1.3, marginTop: u(12) }} />
       <RewindFigure summary={calendarPage.srSummary(data, facts)} className="mt-auto">
         {played.length < GRID_ACTIVE_DAYS ? (
           <ol className="flex flex-wrap font-display tabular-nums" style={{ gap: u(8), fontSize: u(22), fontVariationSettings: axes(75, 900) }} data-testid="rewind-calendar-dates">

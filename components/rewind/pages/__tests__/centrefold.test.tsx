@@ -58,6 +58,15 @@ describe("16 Centrefold", () => {
     expect(fit.ellipsized).toBe(false)
   })
 
+  it("ends on the poster with one reason and a way back", () => {
+    const { data, issue } = as(heavy, "midnight-marathoner")
+    const poster = issue.pages.find((page) => page.type === "centrefold")!
+    renderPage(data, { ...issue, pages: [poster], returnTo: "/account" })
+    expect(screen.queryByTestId("rewind-figure")).toBeNull()
+    expect(screen.getByTestId("rewind-archetype-tagline")).toHaveTextContent(/of your plays/)
+    expect(screen.getByTestId("rewind-done")).toHaveAttribute("href", "/account")
+  })
+
   it("sets Midnight / Marathoner at about 87 px, as in the mockup", () => {
     const fit = archetypeNameFit("The Midnight Marathoner")
     expect(fit.lines.map((l) => l.text)).toEqual(["Midnight", "Marathoner"])

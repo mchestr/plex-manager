@@ -1,7 +1,6 @@
 /**
  * Every deterministic word of a Rewind issue (design 4.2, 8.5): page
- * headlines, the fallback for every copy slot, the window wording, the
- * cover lines and the pocket-edition note.
+ * headlines, the fallback for every copy slot, the window wording and share-card headlines.
  *
  * Templates are token strings like model copy, rendered through
  * `renderCopy`, so a number or title enters them only as a token. Values that
@@ -58,6 +57,9 @@ function pickIndex(userId: string, key: string, n: number): number {
 
 const t = (id: string) => `{{fact:${id}}}`
 
+/** Fallback stored when an issue has no personal dedication. */
+export const GENERIC_DEDICATION = "Earned from your own viewing."
+
 /** Every slot's fallback variants; P8.1's freeze lock hashes them. */
 export const SLOT_TEMPLATES: Readonly<Record<Exclude<SlotId, "archetype.posterLineId" | "archetype.tagline">, readonly string[]>> = {
   "deck.number": [`That's ${t("time.daysHours")}, about ${t("time.perDay")} a day.`, `End to end, that's ${t("time.daysHours")}.`, "Every play of the year, added up."],
@@ -101,7 +103,7 @@ export const SLOT_TEMPLATES: Readonly<Record<Exclude<SlotId, "archetype.posterLi
     `A pick for the new year: ${t("next.picks[1].title")}.`,
     "Something to look forward to.",
   ],
-  "archetype.dedication": [`For ${t("series[1].title")}, which kept you company.`, `For ${t("films[1].title")}, your movie of the year.`, "Earned from your own viewing."],
+  "archetype.dedication": [`For ${t("series[1].title")}, which kept you company.`, `For ${t("films[1].title")}, your movie of the year.`, GENERIC_DEDICATION],
   signOff: [`See you next year, ${t("member.firstName")}.`, "That was the year. Thanks for pressing play."],
 }
 
@@ -150,18 +152,7 @@ export function windowLine(): string {
   return `Data through ${t("window.through")}`
 }
 
-/** The pocket edition's note (design 4.5). */
-export const POCKET_NOTE = "The six pages that sum up your year."
-
-/** The pocket Short list's headline, by how many titles it lists (P7.3, `pocket-short-list.png`). */
-export function shortListHeadline(rows: number): string {
-  return rows >= 3 ? "Three things you made time for" : rows === 2 ? "Two things you made time for" : "The one thing you made time for"
-}
-
-/** The Short list's deck: template-only, for a pocket member and for a full issue's pocket cut alike. The total is The number's. */
-export function shortListDeck(edition: "full" | "pocket" | "postcard"): string {
-  return edition === "full" ? "The titles at the top of your year." : "A small year, well chosen."
-}
+export const FAVORITES_HEADING = "Your favorites"
 
 /** The postcard's headline (design 4.5); the server name is plain text, never a token. */
 export function postcardHeadline(serverName: string): string {
@@ -299,8 +290,8 @@ export function quizCallback(rank: number): string {
   return `You guessed ${t("copy.guess")}. It came in at number ${RANK_WORDS[rank]}.`
 }
 
-/** Each page's cover line, and the order the cover prefers them in. */
-const COVER_LINES: ReadonlyArray<[PageType, string]> = [
+/** Headlines for cards that omit a personal title or name. */
+const TITLE_FREE_HEADLINES: ReadonlyArray<[PageType, string]> = [
   ["number", "One very large number"],
   ["guess", "Guess your top show. No peeking."],
   ["race", "The race for your attention"],
@@ -321,25 +312,7 @@ const COVER_LINES: ReadonlyArray<[PageType, string]> = [
 ]
 
 /**
- * Four cover lines from the selected pages, in folio order, each with the
- * folio of the page it points to, so the numbers are always right (FR-2).
- *
- * @example
- * ```ts
- * coverLines([{ type: "number", folio: 2 }, { type: "centrefold", folio: 9 }])
- * // [{ folio: 2, text: "One very large number" }, { folio: 9, text: "Who you turned out to be" }]
- * ```
- */
-export function coverLines(selected: ReadonlyArray<{ type: PageType; folio: number }>): Array<{ folio: number; text: string }> {
-  const folios = new Map(selected.map((p) => [p.type, p.folio]))
-  return COVER_LINES.filter(([type]) => folios.has(type))
-    .slice(0, 4)
-    .map(([type, text]) => ({ folio: folios.get(type)!, text }))
-    .sort((a, b) => a.folio - b.folio)
-}
-
-/**
- * A page's headline that names no title or person: its cover line, else a
+ * A page's headline that names no title or person: its card title, else a
  * plain line. A share card prints it when the page's own headline needs a
  * fact the card may not show, such as a title the member hid (P5.10).
  *
@@ -349,6 +322,6 @@ export function coverLines(selected: ReadonlyArray<{ type: PageType; folio: numb
  * ```
  */
 export function titleFreeHeadline(page: IssuePageType): string {
-  const line = COVER_LINES.find(([type]) => type === page)?.[1]
+  const line = TITLE_FREE_HEADLINES.find(([type]) => type === page)?.[1]
   return line ?? (page === "cover" ? "A year in movies and shows" : "That was the year")
 }
