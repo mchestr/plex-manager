@@ -1,4 +1,4 @@
-import type { ColumnDef } from "@tanstack/react-table"
+import type { ColumnDef } from "@/components/ui/data-table/features"
 import type { ReactNode } from "react"
 
 import { DataTable } from "@/components/ui/data-table/data-table"

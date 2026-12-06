@@ -1,6 +1,6 @@
 "use client"
 
-import type { ColumnDef } from "@tanstack/react-table"
+import type { ColumnDef } from "@/components/ui/data-table/features"
 import { SearchX } from "lucide-react"
 import Link from "next/link"
 

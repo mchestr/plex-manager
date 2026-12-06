@@ -1,6 +1,6 @@
 "use client"
 
-import type { ColumnDef } from "@tanstack/react-table"
+import type { ColumnDef } from "@/components/ui/data-table/features"
 import { useState } from "react"
 
 import { removeMyCleanupKeep } from "@/actions/cleanup-keeps"

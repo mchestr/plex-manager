@@ -1,6 +1,7 @@
 "use client"
 
-import { type ColumnDef, flexRender, getCoreRowModel, type Header, type Row, useReactTable } from "@tanstack/react-table"
+import { features, type ColumnDef, type DataTableFeatures } from "@/components/ui/data-table/features"
+import { flexRender, type Header, type Row, useTable } from "@tanstack/react-table"
 import { ArrowDown, ArrowUp, ChevronsUpDown } from "lucide-react"
 import type { Route } from "next"
 import Link from "next/link"
@@ -28,7 +29,7 @@ import {
 } from "./selection-column"
 
 /** How a row links out: its first cell's href, its action menu, and the name that heads the menu. */
-interface RowLinks<T> {
+interface RowLinks<T extends object> {
   /** The first cell renders a real Link to it; rows never take an onClick (UI-23). */
   getRowHref?: (row: T) => Route
   rowActions?: (row: T) => RowAction[]
@@ -38,7 +39,7 @@ interface RowLinks<T> {
   onRowActionsOpenChange?: (open: boolean) => void
 }
 
-interface DataTableProps<T> extends RowLinks<T> {
+interface DataTableProps<T extends object> extends RowLinks<T> {
   /**
    * The columns. A column sorts only with `enableSorting: true`, and its `id`
    * is the `?sort=` value. `meta` takes `DataTableColumnMeta`; a column's
@@ -104,7 +105,7 @@ function footerClass(meta: DataTableColumnMeta | undefined) {
  * `${testId}-group-${key}`), and `bulkBar` shows while rows are selected.
  * Without them the table renders as it always has.
  */
-export function DataTable<T>({
+export function DataTable<T extends object>({
   columns,
   data,
   getRowId,
@@ -138,13 +139,12 @@ export function DataTable<T>({
   // The selection column comes first; the caller's first column still heads the card and carries the link
   const offset = selectable ? 1 : 0
 
-  // eslint-disable-next-line react-hooks/incompatible-library -- TanStack Table returns new functions each render, so React Compiler leaves this component alone, as the table needs
-  const table = useReactTable({
+  const table = useTable({
     ...selection,
     data,
     columns: tableColumns,
     getRowId: (row) => getRowId(row),
-    getCoreRowModel: getCoreRowModel(),
+    features,
     manualSorting: true,
     manualPagination: true,
     rowCount: pagination.total,
@@ -160,7 +160,7 @@ export function DataTable<T>({
     replace({ sort: next && sortParam(next), page: null })
   }
 
-  const headerCell = (header: Header<T, unknown>) => {
+  const headerCell = (header: Header<DataTableFeatures, T, unknown>) => {
     const { columnDef } = header.column
     const sortable = columnDef.enableSorting === true
     const direction = sort?.id === header.column.id ? (sort.desc ? "descending" : "ascending") : "none"
@@ -198,7 +198,7 @@ export function DataTable<T>({
   const rows = table.getRowModel().rows
   const withActions = Boolean(rowActions && getRowName)
 
-  const renderRow = (row: Row<T>, id?: string) => {
+  const renderRow = (row: Row<DataTableFeatures, T>, id?: string) => {
     const href = getRowHref?.(row.original)
     const actions = withActions ? rowActions!(row.original) : []
     return (

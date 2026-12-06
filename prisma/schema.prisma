@@ -59,8 +59,13 @@ model User {
   lastSeenAt            DateTime? // Start of the member's newest play in Tautulli (last_seen), or the time of a read that found a play still open; never moves back (lib/inactivity/sync.ts)
   lastSeenReadAt        DateTime? // When the daily activity read last found the member in Tautulli
   inactivityExcluded    Boolean                @default(false) // The inactivity sweep never removes this member's Plex access
+  swapsNeedApproval     Boolean                @default(false) // A swap of the copy for one of this member's problem reports waits for an admin (docs/problem-reports.md)
   inactivityEmailsOff   Boolean                @default(false) // The member turned off the warning emails before removal for inactivity
   inactivityNotices     InactivityNotice[]
+  problemReports        ProblemReport[]
+  problemReportEvents   ProblemReportEvent[]   @relation("ProblemReportEventActor")
+  problemFixesReported  ProblemFixLedger[]     @relation("ProblemFixReporter")
+  problemFixesRun       ProblemFixLedger[]     @relation("ProblemFixActor")
   createdAt             DateTime               @default(now())
   updatedAt             DateTime               @updatedAt
 
@@ -934,7 +939,8 @@ model UserMediaMark {
   mediaType     MediaType
   plexRatingKey String
 
-  // Radarr/Sonarr IDs (if available)
+  // The Radarr movie or Sonarr series found by the item's ids when the mark was saved, for links only:
+  // they can go stale, so code that changes a title looks it up again
   radarrId        Int?
   radarrTitleSlug String?
   sonarrId        Int?
@@ -1037,6 +1043,7 @@ enum DiscordCommandType {
   SELECTION // Numeric selection responses (1-5)
   LINK_REQUEST // User not linked, requested to link account
   HELP // Help/command discovery (!help, !commands)
+  PROBLEM_REPORT // /report and its steps, and the Report a problem button on /watching
 }
 
 enum DiscordCommandStatus {
@@ -1499,4 +1506,109 @@ model SkillSource {
   updatedAt DateTime @updatedAt
 
   @@index([isActive])
+}
+
+/// Where a problem report stands (lib/problem-reports). Words in lib/ui/status.ts, `problemReport`.
+enum ProblemReportStatus {
+  SENT
+  FIXING
+  FIXED
+  WITH_ADMIN
+  CLOSED
+}
+
+/// A member's report of a problem with a title (docs/problem-reports.md). One open report per title: see activeKey.
+model ProblemReport {
+  id            String               @id @default(cuid())
+  reporterId    String
+  reporter      User                 @relation(fields: [reporterId], references: [id], onDelete: Cascade)
+  problem       String // A problem code from lib/problem-reports/taxonomy.ts; the kind is derived from it
+  note          String?              @db.VarChar(500) // The member's own words, plain text
+  mediaType     MediaType // From Plex, never from input
+  plexRatingKey String
+  titleKey      String // The item's Plex guid: stable when the file changes
+  title         String
+  year          Int?
+  showTitle     String?
+  seasonNumber  Int?
+  episodeNumber Int?
+  activeKey     String?              @unique // = titleKey until the report closes (stands in for a partial unique index)
+  status        ProblemReportStatus  @default(SENT) // The service saves a new report as WITH_ADMIN until fixes run on their own
+  memberNote    String?              @db.VarChar(500) // The server admin's note the member sees
+  adminNote     String?              @db.VarChar(2000) // Internal
+  resolvedAt    DateTime?
+  alertedAt     DateTime? // When the admins' Discord alert claimed this report (lib/queue/jobs/problem-report-notify.ts)
+  action        String? // The fix running or last run (lib/problem-reports/fixes.ts)
+  runToken      Int                  @default(0) // Fencing token: each run of a fix bumps it, and every step checks it
+  createdAt     DateTime             @default(now())
+  updatedAt     DateTime             @updatedAt
+  events        ProblemReportEvent[]
+  fixes         ProblemFixLedger[]
+
+  @@index([status, createdAt])
+  @@index([reporterId, createdAt])
+  @@index([titleKey])
+}
+
+/// One step in a report's timeline: REPORTED, ALSO_REPORTED, CLOSED, ... `data` is parsed with Zod on read.
+model ProblemReportEvent {
+  id          String        @id @default(cuid())
+  reportId    String
+  report      ProblemReport @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  kind        String
+  actorUserId String?
+  actor       User?         @relation("ProblemReportEventActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+  data        Json?
+  createdAt   DateTime      @default(now())
+
+  @@index([reportId, createdAt])
+  @@index([actorUserId])
+}
+
+/// Whether members' own swaps of the copy run (docs/problem-reports.md, "Members' swaps"): not at all, as a dry run, or for real.
+enum ProblemAutomaticMode {
+  OFF
+  DRY_RUN
+  ON
+}
+
+/// Problem reports settings (lib/problem-reports/settings.ts): one row, id "problem-reports". Without a row the feature is off.
+model ProblemReportSettings {
+  id                String               @id @default("problem-reports")
+  enabled           Boolean              @default(false) // Members can report problems on /report
+  breakerTrippedAt  DateTime? // Set when file replacements pass the breaker's limits; fixes that replace files wait until an admin resumes them
+  automatic         ProblemAutomaticMode @default(OFF) // Members' own swaps of the copy
+  automaticSince    DateTime? // When `automatic` last changed: a run claimed before that never acts on its own
+  weeklySwaps       Int                  @default(3) // Swaps a member may spend in any 7 days
+  titleCooldownDays Int                  @default(14) // Days after a member's swap of a title before another
+  dailySwapCap      Int                  @default(10) // Members' swaps a day, server-wide
+  updatedAt         DateTime             @updatedAt
+  updatedBy         String?
+}
+
+/// Every fix run, kept for the limits, which read only this table. Members can't delete it, and member removal only sets its person ids to null.
+model ProblemFixLedger {
+  id          String         @id @default(cuid())
+  target      String // "sonarr:series:<id>", "plex:<guid>", ...
+  action      String // A FixAction (lib/problem-reports/fixes.ts)
+  trigger     String // automatic, web or mcp
+  reporterId  String?
+  reporter    User?          @relation("ProblemFixReporter", fields: [reporterId], references: [id], onDelete: SetNull)
+  actorUserId String?
+  actor       User?          @relation("ProblemFixActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+  reportId    String?
+  report      ProblemReport? @relation(fields: [reportId], references: [id], onDelete: SetNull)
+  /// The report's title (its Plex guid), kept here so a title's limits hold after its reports are deleted.
+  titleKey    String?
+  outcome     String? // FIXED, NOT_FOUND, TO_ADMIN, DRY_RUN, ...
+  startedAt   DateTime       @default(now())
+  /// When the run began replacing the file: a swap's grab, or a removal's delete. The breaker counts these.
+  replacedAt  DateTime?
+  endedAt     DateTime?
+
+  @@index([target, startedAt])
+  @@index([titleKey, startedAt])
+  @@index([reporterId, startedAt])
+  @@index([startedAt])
+  @@index([replacedAt])
 }

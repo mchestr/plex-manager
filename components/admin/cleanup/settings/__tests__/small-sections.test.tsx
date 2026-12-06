@@ -62,6 +62,8 @@ describe("DefaultsSection", () => {
       await user.click(screen.getByTestId("settings-cleanup-defaults-save"))
     })
     expect(updateCleanupSettings).not.toHaveBeenCalled()
+    // The refused save runs in a transition that disables the fields until it ends, which a loaded CI runner ends late
+    await waitFor(() => expect(grace).toBeEnabled())
 
     await waitFor(() => expect(grace).toBeEnabled())
     await user.type(grace, "14")

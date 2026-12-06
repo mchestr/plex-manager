@@ -87,14 +87,14 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: '24'
+          node-version: '26'
 
       - name: Audit production dependencies
         run: node scripts/audit-gate.mjs
 
       - name: Review the dependencies this pull request adds
         if: github.event_name == 'pull_request'
-        uses: actions/dependency-review-action@a1d282b36b6f3519aa1f3fc636f609c47dddb294 # v5.0.0
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
         with:
           fail-on-severity: high
 
@@ -219,7 +219,7 @@ jobs:
             postgres:16
           docker run -d --name redis --network "$NET" -e REDISCLI_AUTH="$REDIS_PASSWORD" \
             --health-cmd "redis-cli ping" --health-interval 2s --health-retries 30 \
-            redis:7 redis-server --requirepass "$REDIS_PASSWORD"
+            redis:8 redis-server --requirepass "$REDIS_PASSWORD"
           for service in db redis; do
             timeout 60 sh -c "until [ \"\$(docker inspect -f '{{.State.Health.Status}}' $service)\" = healthy ]; do sleep 1; done"
           done
@@ -452,7 +452,7 @@ jobs:
         ports:
           - 5432:5432
       redis:
-        image: redis:7
+        image: redis:8
         options: >-
           --health-cmd "redis-cli ping"
           --health-interval 10s
@@ -598,7 +598,7 @@ jobs:
             timeout: 30
     # Keep the tag equal to the exact @playwright/test version in package.json.
     container:
-      image: mcr.microsoft.com/playwright:v1.57.0-noble
+      image: mcr.microsoft.com/playwright:v1.65.2-noble
 
     services:
       postgres:
@@ -614,7 +614,7 @@ jobs:
           --health-retries 5
       # Without Redis, FR-50 shows Rewind's unavailable state (P5.1, P6.9).
       redis:
-        image: redis:7
+        image: redis:8
         options: >-
           --health-cmd "redis-cli ping"
           --health-interval 10s
