@@ -359,8 +359,8 @@ record the timings in `ship-check.md`. Deploy blackout from 18:00.
    DATABASE_URL=postgresql://…/plex_manager_staging npx prisma migrate status   # nothing pending
    ```
 
-2. **Redis.** Start a throwaway `redis:7` for staging
-   (`docker run -d --rm --name rewind-staging-redis -p 127.0.0.1:6380:6379 redis:7`).
+2. **Redis.** Start a throwaway `redis:8` for staging
+   (`docker run -d --rm --name rewind-staging-redis -p 127.0.0.1:6380:6379 redis:8`).
    Never point staging at production Redis: the queue names are the same, so
    staging workers would take production's jobs.
 3. **Neutralise** the side effects before the first boot. The budget is the
