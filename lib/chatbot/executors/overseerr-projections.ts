@@ -63,7 +63,7 @@ const DISPLAY_NAME_MAX = 64
  */
 const EMAIL = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/
 /** Whether any word of `name` is an email. */
-const holdsEmail = (name: string) => name.split(/\s+/).some((word) => EMAIL.test(word))
+const holdsEmail = (name: string) => name.includes("@") && name.includes(".") && name.split(/\s+/).some((word) => EMAIL.test(word))
 
 const userSchema = z.looseObject({ id: z.number(), displayName: optString })
 
