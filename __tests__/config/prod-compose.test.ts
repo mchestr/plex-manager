@@ -61,7 +61,7 @@ describe("deploy/docker-compose.yml", () => {
   it("requires both passwords with :?", () => {
     expect(db.image).toBe("postgres:16-alpine")
     expect(db.environment).toContain("POSTGRES_PASSWORD=${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}")
-    expect(redis.image).toBe("redis:7-alpine")
+    expect(redis.image).toBe("redis:8-alpine")
     expect(redis.command).toBe(
       "redis-server --appendonly yes --requirepass ${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}"
     )

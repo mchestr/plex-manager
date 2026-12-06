@@ -31,6 +31,7 @@ import * as inactivity from "@/actions/admin/inactivity"
 import * as invites from "@/actions/admin/invites"
 import * as judgeSettings from "@/actions/admin/judge-settings"
 import * as memberAccess from "@/actions/admin/member-access"
+import * as adminProblemReports from "@/actions/admin/problem-reports"
 import * as queue from "@/actions/admin/queue"
 import * as requestTiers from "@/actions/admin/request-tiers"
 import * as rewindPlayground from "@/actions/admin/rewind-playground"
@@ -47,6 +48,7 @@ import * as discord from "@/actions/discord"
 import * as importPlexUsers from "@/actions/import-plex-users"
 import * as memberData from "@/actions/member-data"
 import * as onboarding from "@/actions/onboarding"
+import * as problemReports from "@/actions/problem-reports"
 import * as rewindExclusions from "@/actions/rewind-exclusions"
 import * as rewindGeneration from "@/actions/rewind-generation"
 import * as rewindNotify from "@/actions/rewind-notify"
@@ -83,6 +85,7 @@ export const ACTION_MODULES: Readonly<Record<string, Record<string, unknown>>> =
   "admin/invites": invites,
   "admin/judge-settings": judgeSettings,
   "admin/member-access": memberAccess,
+  "admin/problem-reports": adminProblemReports,
   "admin/queue": queue,
   "admin/request-tiers": requestTiers,
   "admin/rewind-playground": rewindPlayground,
@@ -99,6 +102,7 @@ export const ACTION_MODULES: Readonly<Record<string, Record<string, unknown>>> =
   "import-plex-users": importPlexUsers,
   "member-data": memberData,
   onboarding,
+  "problem-reports": problemReports,
   "rewind-exclusions": rewindExclusions,
   "rewind-generation": rewindGeneration,
   "rewind-notify": rewindNotify,

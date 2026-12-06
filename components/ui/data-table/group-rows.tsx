@@ -1,6 +1,7 @@
 "use client"
 
 import type { Row, Table } from "@tanstack/react-table"
+import type { DataTableFeatures } from "@/components/ui/data-table/features"
 import { type ReactNode, useId, useRef, useState } from "react"
 import { flushSync } from "react-dom"
 
@@ -12,7 +13,7 @@ import { icons } from "@/lib/ui/icons"
 import { cn } from "@/lib/utils"
 
 /** `DataTable`'s header rows over the rows that share a key, in the order the data brings them. */
-export interface DataTableGrouping<T> {
+export interface DataTableGrouping<T extends object> {
   getGroupKey(row: T): string
   /** The header's words, which also name its checkbox and toggle: "Nov 19: 12 seasons, 210 GB". */
   renderHeader(key: string, rows: T[]): ReactNode
@@ -21,14 +22,14 @@ export interface DataTableGrouping<T> {
 }
 
 /** The rows of one group, in the order the data brings them. */
-export interface RowGroup<T> {
+export interface RowGroup<T extends object> {
   key: string
-  rows: Row<T>[]
+  rows: Row<DataTableFeatures, T>[]
 }
 
 /** Splits the page's rows into groups, keyed in the order each key first appears (the server sorts). */
-export function groupRows<T>(rows: Row<T>[], getGroupKey: (row: T) => string): RowGroup<T>[] {
-  const groups = new Map<string, Row<T>[]>()
+export function groupRows<T extends object>(rows: Row<DataTableFeatures, T>[], getGroupKey: (row: T) => string): RowGroup<T>[] {
+  const groups = new Map<string, Row<DataTableFeatures, T>[]>()
   for (const row of rows) {
     const key = getGroupKey(row.original)
     const group = groups.get(key)
@@ -38,8 +39,8 @@ export function groupRows<T>(rows: Row<T>[], getGroupKey: (row: T) => string): R
   return Array.from(groups, ([key, groupRows]) => ({ key, rows: groupRows }))
 }
 
-interface GroupRowsProps<T> {
-  table: Table<T>
+interface GroupRowsProps<T extends object> {
+  table: Table<DataTableFeatures, T>
   group: RowGroup<T>
   /** The header's words: "Nov 19: 12 seasons, 210 GB". */
   header: ReactNode
@@ -52,7 +53,7 @@ interface GroupRowsProps<T> {
   /** The group's test id, `{table}-group-{key}`; its parts add `-select`, `-toggle` and `-show-all`. */
   testId: string
   /** One body row, with the DOM id the toggle's `aria-controls` names. */
-  renderRow: (row: Row<T>, id: string) => ReactNode
+  renderRow: (row: Row<DataTableFeatures, T>, id: string) => ReactNode
 }
 
 const FOCUSABLE = 'a[href], button:not([disabled]), [role="checkbox"]:not([aria-disabled="true"]), [tabindex="0"]'
@@ -69,7 +70,7 @@ const FOCUSABLE = 'a[href], button:not([disabled]), [role="checkbox"]:not([aria-
  * first rows and "Show all {N}"; that button then leaves, and focus moves to
  * the first row it revealed.
  */
-export function GroupRows<T>({ table, group, header, colSpan, selectable, initialRows, testId, renderRow }: GroupRowsProps<T>) {
+export function GroupRows<T extends object>({ table, group, header, colSpan, selectable, initialRows, testId, renderRow }: GroupRowsProps<T>) {
   const [open, setOpen] = useState(true)
   const [showAll, setShowAll] = useState(false)
   const toggleRef = useRef<HTMLButtonElement>(null)

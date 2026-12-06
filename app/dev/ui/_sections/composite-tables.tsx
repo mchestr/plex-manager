@@ -1,6 +1,6 @@
 "use client"
 
-import type { ColumnDef } from "@tanstack/react-table"
+import type { ColumnDef } from "@/components/ui/data-table/features"
 import { Copy, SearchX, UserRound, UserX, Users } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"

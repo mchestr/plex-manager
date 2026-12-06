@@ -35,7 +35,7 @@ in [the environment reference](environment.md). Backups and upgrades are in
 
 `deploy/docker-compose.yml` runs three services: `app` (the published image
 `ghcr.io/mchestr/plex-manager`), `db` (`postgres:16-alpine`) and `redis`
-(`redis:7-alpine` with a password and append-only persistence). Postgres and
+(`redis:8-alpine` with a password and append-only persistence). Postgres and
 Redis publish no ports; the app listens on `127.0.0.1:3000` for the reverse
 proxy. Every app setting comes from `.env`, and nothing in the compose file
 overrides it.

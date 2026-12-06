@@ -131,6 +131,36 @@ export async function arrGetPaged(
 }
 
 /**
+ * The first record of an unpaged *arr list that parses with `schema` and
+ * passes `matches`, or `null`. A record that fails the schema is skipped, so
+ * one odd entry doesn't hide the rest of a library.
+ *
+ * @param query - From {@link arrQuery}; `""` for none.
+ */
+export async function arrFind<T>(
+  service: ArrService,
+  config: ArrConfig,
+  path: string,
+  query: string | null,
+  schema: z.ZodType<T>,
+  matches: (record: T) => boolean
+): Promise<ConnectionResult<T | null>> {
+  if (query === null) return invalidArrParams(service)
+  const result = await serviceFetch({
+    service,
+    url: `${config.url}${path}${query ? `?${query}` : ""}`,
+    headers: { "X-Api-Key": config.apiKey },
+    schema: z.array(z.unknown()),
+  })
+  if (!result.ok) return toConnectionResult(service, result)
+  for (const record of result.data) {
+    const parsed = schema.safeParse(record)
+    if (parsed.success && matches(parsed.data)) return { success: true, data: parsed.data }
+  }
+  return { success: true, data: null }
+}
+
+/**
  * GET an unpaged *arr list (such as `/api/v3/history/series`) as an
  * {@link ArrPage}: the first `limit` records and the full count.
  */
@@ -150,4 +180,32 @@ export async function arrGetList(
   })
   if (!result.ok) return toConnectionResult(service, result)
   return { success: true, data: { records: result.data.slice(0, arrLimit(limit)), totalRecords: result.data.length } }
+}
+
+/**
+ * Every record of an unpaged *arr list that parses with `schema`; a record
+ * that fails it is skipped, as in {@link arrFind}.
+ *
+ * @param query - From {@link arrQuery}; `""` for none.
+ */
+export async function arrList<T>(
+  service: ArrService,
+  config: ArrConfig,
+  path: string,
+  query: string | null,
+  schema: z.ZodType<T>
+): Promise<ConnectionResult<T[]>> {
+  if (query === null) return invalidArrParams(service)
+  const result = await serviceFetch({
+    service,
+    url: `${config.url}${path}${query ? `?${query}` : ""}`,
+    headers: { "X-Api-Key": config.apiKey },
+    schema: z.array(z.unknown()),
+  })
+  if (!result.ok) return toConnectionResult(service, result)
+  const records = result.data.flatMap((record) => {
+    const parsed = schema.safeParse(record)
+    return parsed.success ? [parsed.data] : []
+  })
+  return { success: true, data: records }
 }

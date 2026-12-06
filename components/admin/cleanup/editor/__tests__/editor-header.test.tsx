@@ -6,7 +6,7 @@
  * off.
  */
 
-import { act, render, screen, waitFor } from "@testing-library/react"
+import { render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { axe, toHaveNoViolations } from "jest-axe"
 import { createRef } from "react"
@@ -141,8 +141,6 @@ describe("EditorHeader", () => {
     await user.click(tid("admin-cleanup-editor-discard-dialog-confirm"))
     expect(props.onDiscard).toHaveBeenCalledTimes(1)
     await waitFor(() => expect(maybe("admin-cleanup-editor-discard-dialog")).toBeNull())
-    // The Discard button went with the changes: focus goes to the title once the dialog has gone
-    act(() => (document.activeElement as HTMLElement | null)?.blur())
     await waitFor(() => expect(titleRef.current).toHaveFocus())
   })
 

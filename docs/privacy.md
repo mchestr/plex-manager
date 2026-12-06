@@ -26,6 +26,7 @@ Removal runs in this order:
    - Discord command log rows, chat sessions and pending selections, by app user id and by Discord id;
    - prompts and responses of LLM rows that admins generated about the member (for example an admin regeneration of their Rewind) are set to null, keeping tokens and cost;
    - the member's unused affiliate invites are deleted;
+   - the member's `ALSO_REPORTED` events on other members' problem reports, which hold their notes, are deleted;
    - the `User` row is deleted, and the rest cascades;
    - one `MEMBER_ERASED` audit row is written.
 
@@ -40,6 +41,7 @@ If Stripe or Plex fails, removal stops before the transaction with a code and no
 - **The mail provider's records.** The mail provider keeps its own sending log, and often a suppression list of addresses that bounced or complained, until someone deletes them. If the member asks, delete their address there.
 - **Used affiliate invites.** An affiliate invite that someone joined with is that member's join record, so it stays. When the affiliate is removed, its `affiliateUserId` is set to null. When the invitee is removed, its `joinedUserId` is set to null, so only the join date is left. Its label is already gone, since it is nulled on use.
 - **Admin ids on server content.** An admin's id on invites, announcements and prompt templates (`createdBy`, `updatedBy`) stays after that admin is removed. It is no longer linked to a person.
+- **The fix ledger.** `ProblemFixLedger` rows are what the problem report limits count, so they stay. Removal sets their `reporterId` and `actorUserId` to null, and their `reportId` goes null with the member's reports, so a row keeps only what was done, to which title in Radarr, Sonarr or Plex, and when.
 
 ### Losing access without removal
 
@@ -55,6 +57,8 @@ From Account, Your data, a member can delete, one at a time and only their own (
 
 - a mark (Discord `/mymarks` links here; there is no `/unmark`); and
 - a watchlist history item. If the title is still on their Plex watchlist, the next sync can request it again.
+
+Your data also lists the member's problem reports, read-only; an open one can be cancelled on `/report`.
 
 A member's Discord assistant conversations cannot be deleted by the member; the retention sweep below removes them. Share links and hidden titles keep their own controls on the Rewind.
 
@@ -123,7 +127,7 @@ Readers: M is the member, A is admins, P is the public. "Cascade" means the row 
 
 | Model | Personal data | Readers | Removal does | Encrypted at rest |
 |---|---|---|---|---|
-| `User` | name, email (also the address of the inactivity warning emails, while they are on), image, `plexUserId`, `primaryAuthService`, `timezone`, exemption note, role, `disabledAt`, `accessEndedAt`, `accessRestoredAt`, `inactivityExcluded`, `inactivityEmailsOff` (the member turned off the inactivity warning emails); a Tautulli watch-hours snapshot (`watchHours`, `watchHoursLast30Days`, `watchHoursReadAt`); the start of their newest play in Tautulli, or the time of the read that found a play of theirs still open (`lastSeenAt`, `lastSeenReadAt`); `plexAuthToken` (credential) | M own; A users list and detail; P name and image on a signed share | Deleted. Unshare and the Stripe revoke clear `plexAuthToken` | `plexAuthToken` |
+| `User` | name, email (also the address of the inactivity warning emails, while they are on), image, `plexUserId`, `primaryAuthService`, `timezone`, exemption note, role, `disabledAt`, `accessEndedAt`, `accessRestoredAt`, `inactivityExcluded`, `swapsNeedApproval` (an admin's switch for the member's problem reports), `inactivityEmailsOff` (the member turned off the inactivity warning emails); a Tautulli watch-hours snapshot (`watchHours`, `watchHoursLast30Days`, `watchHoursReadAt`); the start of their newest play in Tautulli, or the time of the read that found a play of theirs still open (`lastSeenAt`, `lastSeenReadAt`); `plexAuthToken` (credential) | M own; A users list and detail; P name and image on a signed share | Deleted. Unshare and the Stripe revoke clear `plexAuthToken` | `plexAuthToken` |
 | `PlexWrapped` | the member's Rewind: viewing history facts, LLM copy, summary, archetype, legacy share token | M viewer; A Rewind pages; P published pages of a share | Cascade | No |
 | `RewindGeneration` | run status, error code, `previousData` (the replaced Rewind) | A Rewind history | Cascade | No |
 | `RewindShare` | published page list, card facts, token hash and asset key | M sharing panel; P the public link | Cascade (through `PlexWrapped`); the link returns 404 | Token stored as a SHA-256 hash only |
@@ -154,6 +158,9 @@ Readers: M is the member, A is admins, P is the public. "Cascade" means the row 
 | `AuditLog` | actor and target user ids, event details (ids and counts, never secrets) | A and Support in **Admin > Audit log** (Support sees who, what and when, never the stored details); the operator | Kept (ids only) | No |
 | `RequestTierRun` | per run, each member's Overseerr display name, watch hours, tier and request quota before and after (no foreign key to `User`) | A **Admin > Automations > Request limits** | Not erased on removal; the daily sync keeps only the newest 30 runs, so a removed member's name leaves within about a month | No |
 | `InactivityRun` | per daily member activity run, the ids of the members the inactivity sweep removed, skipped or failed on, with their last seen dates (no names, no foreign key to `User`); the number of warning emails it planned (`warned`) and the newest play on the server that it read (`newestPlayAt`) | A **Admin > Automations > Inactive members** | Not erased on removal; the daily run keeps only the newest 30 runs, so a removed member's id leaves within about a month | No |
+| `ProblemReport` | a problem the member reported with a title: the problem code, the member's note, the title's Plex rating key, guid and display fields, the status, the server admin's note to the member and internal note, when the admins' Discord alert went out, dates | M `/report` (with the admin's note to them) and Your data; A Automations > Problem reports; the admins' Discord alert names the member and the title | Cascade | No |
+| `ProblemReportEvent` | one step of a report: its kind, the member or admin who took it (`actorUserId`), and its data. A member's `REPORTED` or `ALSO_REPORTED` event holds their problem (and on `ALSO_REPORTED` their note), their answer about their player, and Tautulli's evidence: the player's name, whether Plex converted the video, when they last played the title, and whether it has played to the end since its file was added | M status words only, never who else reported; A problem report pages | The member's own `ALSO_REPORTED` events on others' reports are deleted; the events of their reports cascade; on other events `actorUserId` is set to null | No |
+| `ProblemFixLedger` | one fix run: what it did (`action`), what it acted on in Radarr, Sonarr or Plex (`target`, a movie, series or episode id, or a rating key), the trigger, the reporter and the member or admin who started it (`reporterId`, `actorUserId`), the report, the outcome, and when it started, began replacing the file (`replacedAt`) and ended | A the limits read it, never shown as rows; the `PROBLEM_FIX_RUN` audit entry names the run | Kept; removal sets `reporterId` and `actorUserId` to null, and `reportId` with the report | No |
 | `InactivityNotice` | one warning email that the inactivity sweep planned for the member before removal: the stage (`leadDays`), the cycle and removal dates (`cycleAt`, `removeAfter`), the member zone, the status, a result code, the send attempts and the run that planned it. No address and no email text | A **Admin > Automations > Inactive members** | Cascade | No |
 | `CleanupProtection` | titles a member kept from Leaving soon and the Keep end date. When a Keep ends: the date, and who ended it. Admin exclusions with an admin note (no member). | M Leaving soon page and Account. A **Admin > Automations > Media cleanup**, Kept and excluded. | Cascade for the member's Keeps. Ended Keeps go 30 days after they end. | No |
 | `CleanupSnapshot` | per plex.tv account id, the newest play and whether the account has access now (no names) | A Media cleanup previews | Not erased on removal. Each library read replaces it, and only the 2 newest stay. A removed member's id leaves within 2 days. | No |
@@ -179,6 +186,7 @@ These hold configuration, credentials for the services the app talks to, cached 
 | `BrandAsset` | the uploaded wordmark, icon, favicon and login background (Settings, Appearance), with who uploaded each | none |
 | `Config` | app settings, Stripe keys, Rewind settings, affiliate invite settings and the affiliate block key | `stripeSecretKey`, `stripeWebhookSecret`, `rewindSerialKey`, `affiliateBlockKey` |
 | `DiscordIntegration` | Discord app credentials and bot settings; `updatedBy` admin id | `clientSecret`, `botToken` |
+| `ProblemReportSettings` | whether members can report problems on `/report`, and when the fixes' breaker tripped; `updatedBy` admin id | No |
 | `InactivitySettings` | whether the inactivity sweep is on, its days without a play, the claim of the run in progress, whether warning emails are on and the days before removal that they go out (`warningsEnabled`, `warningDays`); `updatedBy` admin id | No |
 | `CleanupSettings` | whether media cleanup is on or paused, its options, the claims of the runs, the Plex collection ids. `updatedBy` and `pausedBy` admin ids. | No |
 | `CleanupRule` | cleanup rules (name, conditions, mode) and their dry-run counts. `createdBy` and `updatedBy` admin ids. A "Requested by" condition can name member user ids: a `request.by` condition with `{ kind: "member", userId }` holds a member id. The rule is admin settings, and member removal does not edit rules. The evaluator reads a missing user as "no such member" (the condition fails for `anyOf` and `only`, and passes for `noneOf`). | No |

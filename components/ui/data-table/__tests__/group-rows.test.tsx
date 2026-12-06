@@ -1,4 +1,5 @@
-import { type ColumnDef, getCoreRowModel, useReactTable } from "@tanstack/react-table"
+import { features, type ColumnDef } from "@/components/ui/data-table/features"
+import { useTable } from "@tanstack/react-table"
 import { render, renderHook, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { axe, toHaveNoViolations } from "jest-axe"
@@ -67,7 +68,7 @@ beforeEach(() => resetUrl("/admin/cleanup?tab=leaving-soon"))
 describe("groupRows", () => {
   it("keeps the order in which each key first appears", () => {
     const { result } = renderHook(() =>
-      useReactTable({ data: seasons, columns, getRowId: (row) => row.key, getCoreRowModel: getCoreRowModel() })
+      useTable({ data: seasons, columns, getRowId: (row) => row.key, features })
     )
     const groups = groupRows(result.current.getRowModel().rows, (row) => row.day)
     expect(groups.map((entry) => [entry.key, entry.rows.map((row) => row.id)])).toEqual([
