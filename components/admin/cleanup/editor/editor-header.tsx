@@ -50,19 +50,6 @@ export interface EditorHeaderProps {
   onRuleChanged: (change: RuleChange) => void
 }
 
-/** Moves focus to `target` once the dialog that held it has gone and left focus nowhere, for an opener that went with it. */
-function refocusWhenLost(target: () => HTMLElement | null, frames = 60): void {
-  const step = (left: number) => {
-    const active = document.activeElement
-    if (active === null || active === document.body || !active.isConnected) {
-      target()?.focus()
-      return
-    }
-    if (left > 0 && active.closest('[role="dialog"],[role="alertdialog"]')) requestAnimationFrame(() => step(left - 1))
-  }
-  requestAnimationFrame(() => step(frames))
-}
-
 /** The title and its Rename button, or the name input with Save and Cancel (UX 4.3.2). */
 function Title({ name, titleRef, onRename }: Pick<EditorHeaderProps, "name" | "titleRef" | "onRename">) {
   const [editing, setEditing] = useState(false)
@@ -281,10 +268,8 @@ export function EditorHeader(props: EditorHeaderProps) {
         open={discardOpen}
         onOpenChange={setDiscardOpen}
         title={savedName}
-        onDiscard={() => {
-          props.onDiscard()
-          refocusWhenLost(() => titleRef.current)
-        }}
+        onDiscard={props.onDiscard}
+        successFocus={titleRef}
         data-testid="admin-cleanup-editor-discard-dialog"
       />
     </header>

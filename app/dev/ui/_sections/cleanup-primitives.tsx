@@ -1,6 +1,6 @@
 "use client"
 
-import type { ColumnDef } from "@tanstack/react-table"
+import type { ColumnDef } from "@/components/ui/data-table/features"
 import { useRef, useState } from "react"
 
 import { ConditionEditor } from "@/components/admin/cleanup/editor/condition-editor/condition-editor"

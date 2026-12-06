@@ -242,6 +242,25 @@ export enum AuditEventType {
   // An admin or a Support user opened the audit log: one row per viewer per
   // hour. Details carry the filters (category, type and ids), never names.
   AUDIT_LOG_VIEWED = "AUDIT_LOG_VIEWED",
+  // An admin marked a problem report fixed or closed it (docs/problem-reports.md).
+  // The target is the reporter. Details carry the report id, the outcome
+  // (fixed or closed) and whether they left a note for the member, never a
+  // title or a note.
+  PROBLEM_REPORT_CLOSED = "PROBLEM_REPORT_CLOSED",
+  // An admin turned problem reports on or off. Details carry the changed
+  // field names and the values before and after.
+  PROBLEM_REPORT_SETTINGS_CHANGED = "PROBLEM_REPORT_SETTINGS_CHANGED",
+  // An admin set whether a member's swaps need their approval. Details carry
+  // the target user and the new value (needsApproval).
+  PROBLEM_SWAP_APPROVAL_CHANGED = "PROBLEM_SWAP_APPROVAL_CHANGED",
+  // A problem report's fix ran (docs/problem-reports.md, "Fixes"), written
+  // before the change. The actor is who asked (the reporter for an automatic
+  // run) and the target the reporter. Details carry the report id, the fix,
+  // the trigger (automatic, web or mcp), who asked and who approved, and the
+  // dry-run flag; never a title or a note.
+  PROBLEM_FIX_RUN = "PROBLEM_FIX_RUN",
+  // An admin resumed the fixes that replace files after the breaker tripped.
+  PROBLEM_BREAKER_RESUMED = "PROBLEM_BREAKER_RESUMED",
   // Media cleanup (TS 11.1). Details hold ids, codes, counts and dates, never a
   // title, a rule name or a member name. The per-item events are awaited
   // (recordAuditEvent); the others go through logAuditEvent.
@@ -410,6 +429,7 @@ export type MemberReadSurface =
   | "rewind-history"
   | "chatbot-tautulli"
   | "conversation-review"
+  | "problem-reports"
 
 /**
  * The admin pages that list many members' content. Media cleanup (TS 10.4):
@@ -421,6 +441,7 @@ export type MemberListSurface =
   | "watchlist-history"
   | "affiliates"
   | "conversation-findings"
+  | "problem-reports"
   | "cleanup-requesters"
   | "cleanup-keeps"
 

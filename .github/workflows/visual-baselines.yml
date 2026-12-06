@@ -38,7 +38,7 @@ jobs:
     # The image the visual specs are compared in. Keep the tag equal to the
     # exact @playwright/test version in package-lock.json.
     container:
-      image: mcr.microsoft.com/playwright:v1.57.0-noble
+      image: mcr.microsoft.com/playwright:v1.65.2-noble
 
     services:
       postgres:
@@ -53,7 +53,7 @@ jobs:
           --health-timeout 5s
           --health-retries 5
       redis:
-        image: redis:7
+        image: redis:8
         options: >-
           --health-cmd "redis-cli ping"
           --health-interval 10s
