@@ -19,6 +19,57 @@ in `changelog.d/`. A pull request that touches `prisma/migrations/**`,
 the `breaking` label, must add one (the Changelog check); the `no-changelog`
 label skips it.
 
+## [0.14.0] - 2026-12-06
+
+### Upgrade notes
+
+- Take a `pg_dump -Fc` before you start the new release.
+- **Discord commands:** run `register-discord-commands` after you deploy (`npm run register-discord-commands`, or `node scripts/dist/register-discord-commands.cjs` in the image), so Discord shows `/report` and stops offering `/mark badquality`.
+- **Database:** this release adds the problem report fix ledger (`ProblemFixLedger`) and two columns on `ProblemReport` and one on `ProblemReportSettings`. The migration runs at start (or with `npm run db:deploy`).
+- **Database:** this release adds members' swaps to the problem report settings (`ProblemReportSettings`: the mode, when it last changed and three limits) and the title to each fix ledger row (`ProblemFixLedger.titleKey`), filled in from each row's report. Members' swaps start Off. The migration runs at start (or with `npm run db:deploy`).
+- **Members' swaps:** run Dry run for a couple of weeks and read each "Dry run" step on the reports before you choose On. On needs a recycle bin in Radarr and in Sonarr (Settings > Media Management), so a bad swap can be undone.
+- **Database:** this release adds `replacedAt` to the problem report fix ledger (`ProblemFixLedger`), which the breaker for fixes that replace files counts. The migration runs at start (or with `npm run db:deploy`).
+- The bundled Compose stack now runs Redis 8. Back up the Redis data volume before upgrading so you can restore the queue if you roll back.
+
+### Added
+
+- **Problem reports for the server admin:** Automations has a new first tab, Problem reports, that lists reports by Needs you, Fixing, Fixed and Closed. A report's page shows the timeline, each member's words and what Tautulli said, and offers Mark fixed and Close with a note, each with a note the member who reported it sees on `/report` and an internal note. The Automations badge counts the reports waiting for you, and the feature's switch is at the bottom of the tab.
+- **Discord alerts for new reports:** when the bot is on, admins who linked Discord get a DM for each new report, with at most one message an hour about any one member's reports.
+- **Swaps need approval:** a switch on a member's admin page that will keep automatic swaps of the copy for their reports waiting for you.
+- **Problem reports, a better copy:** a member who reports a blurry or low-quality movie or episode gets a better copy when Radarr's or Sonarr's quality profile wants one: the search runs with the file in place, and the old copy keeps playing until the new one imports. A file the profile already counts as good enough gets "This is the best copy the server keeps", and the member can still send it to the server admin. A play their Plex app converted gets the playback tip first. A search that finds nothing closes the report as "No better copy right now", with **Ask the server admin** on Your reports.
+- **Problem reports, one-tap fixes:** the server admin can run Look for a better copy from a report about a movie or an episode. It counts against the daily search cap.
+- **`/report` in Discord:** members can report a problem with a title from Discord, with the same steps as the web: choose the title, what kind of problem and which one, then send it to the server admin. A show, and "Something else", continue on the web. `/watching` has a Report a problem button on each stream while problem reports are on.
+- **Problem reports, missing episodes:** a member who reports missing episodes gets an answer when they haven't aired or aren't on the server (with a link to request them), and otherwise Sonarr looks for them, or Plex scans for files Sonarr already has. Nothing is removed.
+- **Problem reports, one-tap fixes:** the server admin can run Look for the episodes or Refresh the details from a report. Fixes run in the job queue, within a daily search cap, and a breaker for fixes that replace files.
+- **Problem reports, DMs:** members who made or follow a report get a Discord DM when it is fixed or closed, during the day in their zone.
+- **Problem reports, Fix the Plex match:** when Plex matched a movie or show to another title than the one Radarr or Sonarr has for its file, the server admin can match it to the right title from the report. The fix searches Plex's agent by TMDB id, then by title and year, leaves Plex alone when another item already has that match (matching would merge the two), and matches back to what Plex had when the right ids don't show within a minute.
+- **Problem reports, wrong details:** a member's report of a wrong title, poster or description on a movie Radarr has, or a show or episode Sonarr has, no longer waits for the server admin. It checks Plex's match against Radarr or Sonarr, then asks Plex to read the details again and messages the member. A match that differs, or an episode order Plex and Sonarr don't share, goes to the server admin.
+- **Problem reports, Plex changes:** matches and refreshes share a cap of 20 an hour across every fix and trigger.
+- **Report a problem from what you watched:** `/report` now lists what the member is watching now and what they watched recently, so most reports need no search. For a playback problem it asks whether anything else plays on the member's last player, and for a soft picture after a converted play it points to the playback guide first. Each report records the member's last play of the title and whether it has played to the end since its file was added, for the server admin.
+- **Problem reports, members' swaps:** with members' swaps On (Automations > Problem reports, settings), a member can swap a copy that won't play right, looks filmed off a screen or has subtitles stuck on, from `/report` (in Discord, only the last two, since Discord doesn't ask about the member's player), and a report that a different title plays fixes the Plex match on its own when Radarr or Sonarr has another title for the file (within the server's Plex changes an hour, and for every member: a match changes no file). A member gets 3 swaps in any 7 days, members can swap a title once every 14 days, and the server allows 10 members' swaps a day; the server admin can change all three. A member swaps only titles they played in the last 30 days or are watching, and the sheet says how many swaps they have left, or why the report goes to the server admin instead. Swaps need approval on a member's admin page sends that member's swaps to the server admin.
+- **Problem reports, Dry run:** members' swaps can run as far as finding the other copy, then go to the server admin, who sees the release it would grab and runs it in one tap. Members see the report as with the server admin throughout.
+- **Problem reports, Does it play now?:** after a swap or a removal brought in a new copy, the member who reported it can say, within 7 days, whether it plays. Still broken puts the report back with the server admin with what's still wrong, and never starts another swap.
+- **Problem reports, Swap the copy:** the server admin can swap a copy that won't start, or is wrong in a way a better copy wouldn't fix, for another release of the same quality or better from Radarr's or Sonarr's interactive search. The copy members have keeps playing until the new one imports, and the old release is then blocklisted. With no such release, nothing changes and the report says why.
+- **Problem reports, Remove the file and search:** for a copy whose only other copies are lower quality, the server admin can delete the file and search for any copy the quality profile allows, behind a confirm that says which release is blocklisted, whether Radarr or Sonarr keeps the file in a recycle bin, and whether Plex may bring the title back as a new item.
+- **Problem reports, the breaker:** both fixes count toward the breaker for fixes that replace files (5 an hour, 15 a day), and admins with a linked Discord get a DM when it trips.
+- **Report a problem:** members can report a problem with a title from the new `/report` page: find a title in their libraries, pick what's wrong, add a note, and follow the report's status. A title has one open report at a time; a second member can follow it or add a different problem. Every report goes to the server admin for now. The feature is off until it is turned on, and Help and the Home help card link to the page only while it is on. Members' reports are listed in Your data and removed with the member.
+
+### Changed
+
+- **Problem reports off:** with the switch off, members who made or follow a report still see and can cancel it on `/report`.
+- **Automations** now opens on Problem reports instead of Watchlist sync.
+- **Discord `/report`:** the confirm now says what sending does, as on the web: **Look for them**, **Look for a better copy**, or **Send to the server admin**.
+- **Problem reports, one-tap fixes:** a swap or a removal an admin starts gives up after 15 minutes if the title is still playing or downloading, instead of a day, and stops if that admin is no longer an admin when it acts. Turning problem reports off now stops only runs that haven't acted yet; one waiting on a new copy keeps going.
+- Rewind now opens with watch time, favorite titles and one viewing habit. Members can share their poster from the last page or choose the full issue on the cover. The animated race appears when two shows trade the lead.
+
+### Removed
+
+- **`/mark badquality`:** `/report` replaces it. Earlier poor-quality marks stay, and `/mymarks type:badquality` still lists them.
+
+### Fixed
+
+- **Marks link to the right Radarr or Sonarr title:** a mark made from Discord or the admin assistant now finds its Radarr movie or Sonarr series by the TMDB, TVDB or IMDb id Plex holds for the item, instead of by title and year. A remake, a year that was off by one or a renamed title used to link to the wrong title or to none. Items on Plex's legacy agents link by the id in their guid, and a title Radarr or Sonarr doesn't have is still saved without a link.
+
 ## [0.13.1] - 2026-12-05
 
 ### Upgrade notes
@@ -440,6 +491,7 @@ The Phase 0 safety fixes of the 2026 refresh (#321) and the 2026-07 Discord enha
 - No account linking by email; the Jellyfin sign-in toggle is enforced; share routes serve a share-safe projection; a failed Tautulli match no longer shows emails; a Redis-backed rate limiter keys on the trusted proxy hop; generation is single-flight and rate-limited; the poster proxy checks access; `plexAuthToken` no longer reaches the admin browser.
 - The Discord bot no longer uses the Message Content intent, keeps its token encrypted in the database, and scrubs personal fields before the LLM.
 
+[0.14.0]: https://github.com/mchestr/plex-manager/releases/tag/v0.14.0
 [0.13.1]: https://github.com/mchestr/plex-manager/releases/tag/v0.13.1
 [0.13.0]: https://github.com/mchestr/plex-manager/releases/tag/v0.13.0
 [0.12.0]: https://github.com/mchestr/plex-manager/releases/tag/v0.12.0
