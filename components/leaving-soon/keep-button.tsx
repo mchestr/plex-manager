@@ -1,6 +1,7 @@
 "use client"
 
 import { createContext, type ReactNode, useContext, useId, useLayoutEffect, useRef, useState } from "react"
+import { flushSync } from "react-dom"
 
 import { keepCleanupTitle, removeMyCleanupKeep } from "@/actions/cleanup-keeps"
 import { Button } from "@/components/ui/button"
@@ -180,8 +181,11 @@ export function KeepButton({ itemKey, title, testIdBase, keep, size = "default",
       action={async () => {
         if (ending) {
           held.current = null
-          setState({ kind: "idle" })
-          keeps.change(-1)
+          // Mount the replacement button before the closing dialog restores focus.
+          flushSync(() => {
+            setState({ kind: "idle" })
+            keeps.change(-1)
+          })
           void end(ending)
         }
         return {}
