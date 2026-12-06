@@ -1,3 +1,4 @@
+/* eslint max-lines: ["error", { "max": 360, "skipBlankLines": true, "skipComments": true }] -- cohesive: the one registry of every job type, label, payload and id policy, so the policy test sees each type */
 /**
  * Queue Type Definitions
  *
@@ -5,6 +6,7 @@
  * Add new job types here as the system grows.
  */
 
+import { reviewJobId } from "@/lib/judge/job-id"
 import type { JobMeta } from "@/lib/queue/job-meta"
 import type { DryRunInput } from "@/lib/rewind/dry-run/input"
 import type { SessionRevocationReason } from "@/lib/session-revocation"
@@ -19,7 +21,7 @@ export const JOB_TYPES = {
   WATCHLIST_SYNC_USER: "watchlist:sync:user",
   WATCHLIST_SYNC_ALL: "watchlist:sync:all",
   STRIPE_WEBHOOK: "stripe:webhook",
-  // Plex or Jellyfin access (P11.11); the names stay so jobs already queued still run
+  // Plex access (P11.11)
   PLEX_ACCESS_GRANT: "plex:access:grant",
   PLEX_ACCESS_REVOKE: "plex:access:revoke",
   // Discord linked-role metadata (P4.18)
@@ -34,6 +36,19 @@ export const JOB_TYPES = {
   MEMBER_ACTIVITY: "members:activity",
   // Stored secrets under the primary key (P11.1)
   SECRETS_REENCRYPT: "secrets:reencrypt",
+  // One conversation judge review (lib/queue/jobs/conversation-review.ts)
+  CONVERSATION_REVIEW: "judge:review",
+  // The nightly sweep that queues them (lib/judge/sweep.ts)
+  CONVERSATION_REVIEW_SWEEP: "judge:sweep",
+  // Media cleanup (lib/queue/jobs/cleanup.ts): the library read, the run, the act step and the Plex collections
+  CLEANUP_READ: "cleanup:read",
+  CLEANUP_RUN: "cleanup:run",
+  CLEANUP_ACT: "cleanup:act",
+  CLEANUP_COLLECTIONS: "cleanup:collections",
+  // An admin's test email (lib/email/send-test-email.ts)
+  EMAIL_TEST: "email:test",
+  // One warning email before the inactivity sweep removes a member (lib/queue/jobs/inactivity-notice.ts)
+  INACTIVITY_NOTICE: "members:notice",
   // Rewind batch jobs (P2.6), on the `rewind-batch` queue
   REWIND_SERVER_AGGREGATE: "rewind:server-aggregate",
   REWIND_METADATA_WARM: "rewind:metadata-warm",
@@ -69,6 +84,14 @@ export const JOB_TYPE_LABELS: Record<JobType, string> = {
   [JOB_TYPES.REQUEST_TIER_SYNC]: "Request limit tiers",
   [JOB_TYPES.MEMBER_ACTIVITY]: "Last seen and inactivity",
   [JOB_TYPES.SECRETS_REENCRYPT]: "Secret re-encryption",
+  [JOB_TYPES.CONVERSATION_REVIEW]: "Conversation review",
+  [JOB_TYPES.CONVERSATION_REVIEW_SWEEP]: "Conversation review sweep",
+  [JOB_TYPES.CLEANUP_READ]: "Media cleanup library read",
+  [JOB_TYPES.CLEANUP_RUN]: "Media cleanup run",
+  [JOB_TYPES.CLEANUP_ACT]: "Media cleanup deletions",
+  [JOB_TYPES.CLEANUP_COLLECTIONS]: "Media cleanup Plex collections",
+  [JOB_TYPES.EMAIL_TEST]: "Test email",
+  [JOB_TYPES.INACTIVITY_NOTICE]: "Inactivity email",
   [JOB_TYPES.REWIND_SERVER_AGGREGATE]: "Rewind server totals",
   [JOB_TYPES.REWIND_METADATA_WARM]: "Rewind metadata warm-up",
   [JOB_TYPES.REWIND_GENERATE_USER]: "Rewind generation",
@@ -96,6 +119,14 @@ export const MAIN_QUEUE_JOB_TYPES = [
   JOB_TYPES.REQUEST_TIER_SYNC,
   JOB_TYPES.MEMBER_ACTIVITY,
   JOB_TYPES.SECRETS_REENCRYPT,
+  JOB_TYPES.CONVERSATION_REVIEW,
+  JOB_TYPES.CONVERSATION_REVIEW_SWEEP,
+  JOB_TYPES.CLEANUP_READ,
+  JOB_TYPES.CLEANUP_RUN,
+  JOB_TYPES.CLEANUP_ACT,
+  JOB_TYPES.CLEANUP_COLLECTIONS,
+  JOB_TYPES.EMAIL_TEST,
+  JOB_TYPES.INACTIVITY_NOTICE,
 ] as const satisfies readonly JobType[]
 
 /** A job's label, or its raw name for a type this build does not know. */
@@ -169,17 +200,15 @@ export interface StripeWebhookPayload {
 
 /**
  * Payload for granting a member access after a successful checkout or a comp
- * grant: a Plex share, a Jellyfin account turned on, or both (P11.11; the
- * Plex name is legacy). Keyed by the app user id; the processor reads the
- * member's linked services at run time.
+ * grant: a Plex share (P11.11). Keyed by the app user id; the processor reads
+ * the member's Plex identity at run time.
  */
 export interface PlexAccessGrantPayload {
   userId: string
 }
 
 /**
- * Payload for removing a member's access after cancellation: the Plex share,
- * the Jellyfin account, or both (P11.11; the Plex name is legacy).
+ * Payload for removing a member's Plex share after cancellation (P11.11).
  */
 export interface PlexAccessRevokePayload {
   userId: string
@@ -254,6 +283,68 @@ export interface DiscordRoleReconcileResult {
   enqueued: number
   stale: number
   skipped?: "DISCORD_DISABLED"
+}
+
+// =============================================================================
+// Media Cleanup Job Types (lib/queue/jobs/cleanup.ts)
+// =============================================================================
+
+/**
+ * One library read into a new snapshot. The nightly read sets `chain`, so a
+ * `cleanup:run` follows it (also after a failed or busy read); a rule save
+ * sets `thenDryRunRuleIds`, so a dry run of those rules follows it.
+ */
+interface CleanupReadPayload {
+  trigger: "scheduled" | "admin" | "system"
+  actorId?: string
+  chain: boolean
+  thenDryRunRuleIds?: string[]
+}
+
+/**
+ * One run over the rules. `dryRunRuleIds` limits it to a dry run of those
+ * rules; `dryRunRevision` is the rule revision of a single-rule dry run, so a
+ * dry run of a newer definition never joins one of an older definition.
+ * @internal Exported for the tests.
+ */
+export interface CleanupRunPayload {
+  trigger: "scheduled" | "admin" | "create"
+  actorId?: string
+  dryRunRuleIds?: string[]
+  dryRunRevision?: number
+  act: boolean
+  /** Whether the run puts new matches in Leaving soon; true when absent. */
+  entries?: boolean
+  /** How the library read before a chained run ended. */
+  readStatus?: "complete" | "failed" | "busy"
+  /** How many times the run has waited for a busy claim. */
+  waits?: number
+}
+
+/** The act step: it deletes the approved titles. The approval lives in the database, not here. */
+interface CleanupActPayload {
+  trigger: "approval"
+  actorId: string
+  /** How many times the step has waited for the run claim; each retry gets its own id. */
+  waits?: number
+}
+
+/** One sync of the Plex collections, on the hourly schedule or after a change. */
+interface CleanupCollectionsPayload {
+  reason: "scheduled" | "change"
+}
+
+/**
+ * The `cleanup:run` deduplication id. A dry run is keyed by its sorted rule
+ * ids and, for one rule, its revision. The nightly run has its own id per
+ * busy retry, so a pending admin run never swallows the night's act step.
+ */
+function cleanupRunId(data: CleanupRunPayload): string {
+  if (data.dryRunRuleIds) {
+    const revision = data.dryRunRevision ? `:${data.dryRunRevision}` : ""
+    return `cleanup:dry-run:${[...data.dryRunRuleIds].sort().join("+")}${revision}`
+  }
+  return data.trigger === "scheduled" ? `cleanup:run:nightly:${data.waits ?? 0}` : "cleanup:run"
 }
 
 // =============================================================================
@@ -389,6 +480,16 @@ interface JobPayloads {
    */
   [JOB_TYPES.MEMBER_ACTIVITY]: { triggeredBy: "scheduled" | "admin"; triggeredByUserId?: string; confirmedUserIds?: string[] }
   [JOB_TYPES.SECRETS_REENCRYPT]: { triggeredBy: "scheduled" }
+  [JOB_TYPES.CONVERSATION_REVIEW]: { reviewId: string }
+  [JOB_TYPES.CONVERSATION_REVIEW_SWEEP]: { triggeredBy: "scheduled" }
+  [JOB_TYPES.CLEANUP_READ]: CleanupReadPayload
+  [JOB_TYPES.CLEANUP_RUN]: CleanupRunPayload
+  [JOB_TYPES.CLEANUP_ACT]: CleanupActPayload
+  [JOB_TYPES.CLEANUP_COLLECTIONS]: CleanupCollectionsPayload
+  /** The admin who asked; the job reads their address when it runs. */
+  [JOB_TYPES.EMAIL_TEST]: { userId: string }
+  /** The notice row (`InactivityNotice`) to send; the job reads everything else when it runs. */
+  [JOB_TYPES.INACTIVITY_NOTICE]: { noticeId: string }
   [JOB_TYPES.REWIND_SERVER_AGGREGATE]: RewindServerAggregatePayload
   [JOB_TYPES.REWIND_METADATA_WARM]: RewindMetadataWarmPayload
   [JOB_TYPES.REWIND_GENERATE_USER]: RewindGenerateUserPayload
@@ -440,6 +541,16 @@ export const JOB_ID_POLICY: { [K in JobType]: JobIdPolicy<JobPayloadMap[K]> } = 
   [JOB_TYPES.REQUEST_TIER_SYNC]: { deduplication: () => "request-tiers:sync" },
   [JOB_TYPES.MEMBER_ACTIVITY]: { deduplication: () => "members:activity" },
   [JOB_TYPES.SECRETS_REENCRYPT]: { fromCaller: "secrets:reencrypt:<kid>:<fields hash>, from enqueueSecretsReencrypt" },
+  // Not deduplication: the review row dedupes, and a kept completed job would swallow a repeat id
+  [JOB_TYPES.CONVERSATION_REVIEW]: { jobId: (data) => reviewJobId(data.reviewId) },
+  [JOB_TYPES.CONVERSATION_REVIEW_SWEEP]: { fromCaller: "the judge-review-sweep scheduler" },
+  [JOB_TYPES.CLEANUP_READ]: { deduplication: () => "cleanup:read" },
+  [JOB_TYPES.CLEANUP_RUN]: { deduplication: cleanupRunId },
+  // A deduplication id holds while its job waits or runs, so each retry needs its own
+  [JOB_TYPES.CLEANUP_ACT]: { deduplication: (data) => (data.waits ? `cleanup:act:retry:${data.waits}` : "cleanup:act") },
+  [JOB_TYPES.CLEANUP_COLLECTIONS]: { deduplication: () => "cleanup:collections" },
+  [JOB_TYPES.EMAIL_TEST]: { deduplication: (data) => `email:test:${data.userId}` },
+  [JOB_TYPES.INACTIVITY_NOTICE]: { deduplication: (data) => `members:notice:${data.noticeId}` },
   [JOB_TYPES.REWIND_SERVER_AGGREGATE]: { fromCaller: "the parent run's step id" },
   [JOB_TYPES.REWIND_METADATA_WARM]: { deduplication: (data) => `rewind:meta:${data.batch}` },
   [JOB_TYPES.REWIND_GENERATE_USER]: { fromCaller: "the RewindGeneration id" },

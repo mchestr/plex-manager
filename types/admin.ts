@@ -20,7 +20,6 @@ export interface AdminUserWithWrappedStats {
   email: string | null
   image: string | null
   plexUserId: string | null
-  jellyfinUserId: string | null
   /** Every linked media server, Plex first (`memberServices`, P11.10). */
   services: AuthService[]
   /** The member's own service (`primaryService`). */
@@ -34,7 +33,7 @@ export interface AdminUserWithWrappedStats {
   disabledAt: Date | null
   createdAt: Date
   updatedAt: Date
-  /** The start of the member's newest play in Tautulli, or null when none is known (`lib/admin/last-seen`). */
+  /** The start of the member's newest play in Tautulli, or the time of a read that found a play still open; null when none is known (`lib/admin/last-seen`). */
   lastSeenAt: Date | null
   /** When the daily read last found the member in Tautulli, or null when it never has. */
   lastSeenReadAt: Date | null

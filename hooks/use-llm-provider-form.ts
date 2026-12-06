@@ -1,12 +1,21 @@
 import { useState } from "react"
 
-import { listLLMModels, updateChatLLMProvider, updateWrappedLLMProvider } from "@/actions/admin/admin-llm-providers"
+import { listLLMModels, updateChatLLMProvider, updateJudgeLLMProvider, updateWrappedLLMProvider } from "@/actions/admin/admin-llm-providers"
 import type { TestResult } from "@/components/ui/settings-section"
 import { useToast } from "@/components/ui/toast"
 import { useSettingsForm } from "@/hooks/admin/use-settings-form"
 import { listKnownModels, lookupModel, type EffortLevel, type LLMProviderId } from "@/lib/llm/models"
 import { isLLMProviderId, llmKeyDestination } from "@/lib/llm/provider-presets"
 import { needsSecretReentry, safeOrigin, type SavedSecret } from "@/lib/security/saved-secret"
+
+/** The purposes the AI section configures, one tab each. */
+export type LLMProviderPurpose = "chat" | "wrapped" | "judge"
+
+/** Each purpose's save action. */
+const SAVE_ACTIONS: Record<LLMProviderPurpose, typeof updateChatLLMProvider> = { chat: updateChatLLMProvider, wrapped: updateWrappedLLMProvider, judge: updateJudgeLLMProvider }
+
+/** What the success toast calls each purpose's model. */
+const SAVED_LABELS: Record<LLMProviderPurpose, string> = { chat: "Admin assistant", wrapped: "Rewind", judge: "Conversation review" }
 
 /** The active provider row as the settings page sends it, without the key. */
 export interface StoredLLMProvider {
@@ -40,7 +49,7 @@ function initialState(stored: StoredLLMProvider | null): LLMFormState {
     apiKey: "",
     baseUrl: stored?.baseUrl ?? "",
     model,
-    custom: Boolean(model) && !known,
+    custom: provider !== "chatgpt" && Boolean(model) && !known,
     effort: stored?.effort ?? "",
     temperature: stored?.temperature?.toString() ?? "",
     maxTokens: stored?.maxTokens?.toString() ?? "",
@@ -53,7 +62,7 @@ const optionalNumber = (value: string) => (value.trim() && Number.isFinite(Numbe
 /** What both actions take from the form: a blank key keeps the stored one where the action allows it. */
 const connection = (state: LLMFormState) => ({
   provider: state.provider,
-  apiKey: state.apiKey.trim() || undefined,
+  apiKey: state.provider === "chatgpt" ? undefined : state.apiKey.trim() || undefined,
   baseUrl: state.provider === "openai-compatible" ? state.baseUrl : undefined,
 })
 
@@ -70,7 +79,7 @@ const connection = (state: LLMFormState) => ({
  * Discard (Cancel) also clears the field errors, and the list when the
  * fields had changed, since it may be another provider's.
  */
-export function useLLMProviderForm(stored: StoredLLMProvider | null, purpose: "chat" | "wrapped") {
+export function useLLMProviderForm(stored: StoredLLMProvider | null, purpose: LLMProviderPurpose) {
   const toast = useToast()
   const [liveModels, setLiveModels] = useState<string[] | null>(null)
   const [isLoading, setIsLoading] = useState(false)
@@ -83,14 +92,13 @@ export function useLLMProviderForm(stored: StoredLLMProvider | null, purpose: "c
     }
     const info = lookupModel(form.provider, form.model)
     const levels = info?.capabilities.effortLevels ?? null
-    const action = purpose === "chat" ? updateChatLLMProvider : updateWrappedLLMProvider
-    const result = await action({
+    const result = await SAVE_ACTIONS[purpose]({
       ...connection(form),
       model: form.model.trim(),
       customModel: form.custom,
       effort: levels && form.effort ? (form.effort as EffortLevel) : undefined,
       temperature: info?.capabilities.samplingParams ? optionalNumber(form.temperature) : undefined,
-      maxTokens: optionalNumber(form.maxTokens),
+      maxTokens: form.provider === "chatgpt" ? undefined : optionalNumber(form.maxTokens),
     })
     if (!result.success) {
       const field = (["apiKey", "baseUrl", "model"] as const).find((key) => result.fieldErrors?.[key]?.[0])
@@ -101,7 +109,7 @@ export function useLLMProviderForm(stored: StoredLLMProvider | null, purpose: "c
     }
     // The action revalidates the page, so the stored provider follows
     setErrors({})
-    toast.showSuccess(`${purpose === "chat" ? "Admin assistant" : "Rewind"} model saved`)
+    toast.showSuccess(`${SAVED_LABELS[purpose]} model saved`)
     return { ok: true, keep: { ...form, apiKey: "" } }
   })
   const form = settings.values
@@ -114,7 +122,7 @@ export function useLLMProviderForm(stored: StoredLLMProvider | null, purpose: "c
   const currentOrigin = safeOrigin(llmKeyDestination(form.provider, form.baseUrl))
   const sameProvider = stored?.provider === form.provider
   const keyReusable = sameProvider && Boolean(stored?.secret) && !needsSecretReentry(stored?.secret, currentOrigin, "")
-  const keyOptional = form.provider === "openai-compatible" || keyReusable
+  const keyOptional = form.provider === "chatgpt" || form.provider === "openai-compatible" || keyReusable
   // The saved key as SecretInput shows it: "Saved", or "re-enter" for a new
   // address. A local server needs no key, so there it simply reads as unset.
   const savedKey = !keyReusable && form.provider === "openai-compatible" ? null : (stored?.secret ?? null)
@@ -131,6 +139,7 @@ export function useLLMProviderForm(stored: StoredLLMProvider | null, purpose: "c
     setLiveModels(null)
     update({
       provider: value,
+      apiKey: "",
       model: "",
       custom: false,
       effort: "",
@@ -160,7 +169,7 @@ export function useLLMProviderForm(stored: StoredLLMProvider | null, purpose: "c
       const result = await listLLMModels({ purpose, ...connection(form) })
       setLiveModels(result.success ? result.data.models : null)
       if (!result.success) return { ok: false, message: result.error }
-      const listed = !form.model || form.custom || result.data.models.includes(form.model)
+      const listed = !form.model || (form.custom && form.provider !== "chatgpt") || result.data.models.includes(form.model)
       return listed
         ? { ok: true, message: `Connected: ${result.data.models.length} models available` }
         : { ok: false, message: `Connected, but the provider does not list ${form.model}` }

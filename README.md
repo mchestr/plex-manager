@@ -28,11 +28,9 @@ their watch history.
 
 ## Features
 
-- **Sign-in and invites.** Members sign in with their Plex account. If you
-  enable Jellyfin sign-in, members can also sign in with a Jellyfin account.
-  Invites share your Plex libraries or make a Jellyfin account. Each invite has
-  a code, the libraries to share, a maximum number of members and, if you set
-  one, an end date.
+- **Sign-in and invites.** Members sign in with their Plex account. Invites
+  share your Plex libraries. Each invite has a code, the libraries to share, a
+  maximum number of members and, if you set one, an end date.
 - **Affiliate invites.** Members who watch a lot can apply to be affiliates.
   When an admin approves them, they can make single-use Plex invites, from a
   number of invites per 30 days that their watch hours set. This feature is
@@ -41,7 +39,7 @@ their watch history.
   the steps to request titles, and the place to report a problem.
 - **Rewind.** Plex Manager can make a Rewind of the year for each Plex member,
   from Tautulli history. An AI provider writes the text, or Plex Manager uses
-  templates. Rewind is off until you enable it in **Admin > Settings**. There,
+  templates. Rewind is off until you enable it in **Admin > Rewind > Settings**. There,
   you also set the audience (admins only by default) and the season (1 December
   to 31 January by default). Until a member makes a share link, only that
   member and the admins can see their Rewind.
@@ -85,9 +83,9 @@ You can also connect these services:
 - Overseerr, for requests and watchlist sync.
 - Sonarr and Radarr, for the admin assistant. Rewind also shows the next
   seasons from the Sonarr calendar.
-- Jellyfin, for Jellyfin sign-in and Jellyfin invites.
 - An AI provider (OpenAI, Anthropic, Google, or a server with an
-  OpenAI-compatible API), for the Rewind text and the assistants.
+  OpenAI-compatible API), for the Rewind text and the assistants. An admin can also
+  [connect a ChatGPT plan](docs/assistant.md#use-a-chatgpt-plan) in AI settings.
 - A Discord bot, for linked roles and slash commands.
 - A Stripe account, for Stripe subscriptions.
 
@@ -155,7 +153,8 @@ other ways to install, and all the details, refer to the
 
 7. Do the steps in the setup wizard. Plex and Tautulli are necessary. For each
    other service, you can select **Skip for now** and add it later in
-   **Admin > Settings**.
+   **Admin > Settings** (the AI provider in **Admin > AI > Settings**, Discord
+   in **Admin > Discord > Settings**).
 
 The Plex account that you connect in the wizard becomes the admin account.
 
@@ -203,13 +202,17 @@ The guides in `docs/` give the full details:
 | [Domain move](docs/domain-move.md) | How to move Plex Manager to a new host name |
 | [Rewind runbook](docs/rewind.md) | The Rewind season: its settings, its start and end, and the daily checks |
 | [Privacy](docs/privacy.md) | The personal data that Plex Manager keeps, how to remove it, and retention |
+| [Appearance](docs/appearance.md) | The server name, login subtitle and accent colour, and uploading a logo, icon, favicon and login background |
 | [Roles](docs/roles.md) | Admins, the Support role and permissions |
 | [Affiliate invites](docs/affiliate-invites.md) | Affiliates, their tiers and invites, the server cap and the switch |
 | [Assistant](docs/assistant.md) | The data, MCP servers and knowledge base that the admin assistant can use |
+| [MCP endpoint](docs/mcp.md) | API tokens, and connecting Claude Code or another MCP client to run admin actions |
 | [Request limits](docs/request-limits.md) | Request limits from watch time, and the Discord stat channels |
 | [Inactive members](docs/inactive-members.md) | Last seen from Tautulli, and removing Plex access from members who stopped watching |
-| [Stripe](docs/stripe.md) | Subscriptions, the webhook, and Plex and Jellyfin access |
+| [Media cleanup](docs/media-cleanup.md) | Rules that find media nobody watches, Leaving soon and member Keeps, deletion through Radarr and Sonarr, the safety stops and the Kometa change |
+| [Stripe](docs/stripe.md) | Subscriptions, the webhook, and Plex access |
 | [Discord bot](docs/discord-bot.md) | The bot, slash commands and linked roles |
+| [Email](docs/email.md) | The mail server, its environment variables, and the test email |
 | [Releases](docs/releasing.md) and [CHANGELOG.md](CHANGELOG.md) | Versions, tags and the upgrade notes of each release |
 
 ## Bugs and questions

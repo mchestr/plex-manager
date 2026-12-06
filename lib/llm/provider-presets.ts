@@ -12,10 +12,11 @@ import type { LLMProviderId } from "@/lib/llm/model-catalog"
 /** Default for new OpenAI providers: current, off every retirement list. */
 export const DEFAULT_OPENAI_MODEL = "gpt-5.4-mini"
 
-export const LLM_PROVIDER_IDS = ["openai", "anthropic", "google", "openai-compatible"] as const satisfies readonly LLMProviderId[]
+export const LLM_PROVIDER_IDS = ["openai", "chatgpt", "anthropic", "google", "openai-compatible"] as const satisfies readonly LLMProviderId[]
 
 export const LLM_PROVIDER_LABELS: Record<LLMProviderId, string> = {
   openai: "OpenAI",
+  chatgpt: "OpenAI (ChatGPT plan)",
   anthropic: "Anthropic",
   google: "Google Gemini",
   "openai-compatible": "OpenAI-compatible server",

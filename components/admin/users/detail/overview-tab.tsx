@@ -5,19 +5,20 @@ import { getUserActivityTimeline } from "@/actions/user-queries"
 import { UserActivityTimeline } from "@/components/admin/users/user-activity-timeline"
 import { ErrorState } from "@/components/ui/error-state"
 import { Skeleton } from "@/components/ui/skeleton"
+import { InactivityEmails } from "@/components/admin/users/detail/inactivity-emails"
 import { InactivityExclusion } from "@/components/admin/users/detail/inactivity-exclusion"
 import { RemoveMemberDialog } from "@/components/admin/users/detail/remove-member-dialog"
 import { RequestTiersExclusion } from "@/components/admin/users/detail/request-tiers-exclusion"
 import { userDetail } from "@/lib/admin/routes"
 import type { UserDetailHeaderData } from "@/lib/admin/user-detail"
+import { getMemberInactivityEmails } from "@/lib/data/member-inactivity"
 import { prisma } from "@/lib/prisma"
 import type { BoundFormat } from "@/lib/utils/format"
 
 import { DetailItem } from "./detail-item"
-import { JellyfinAccess } from "./jellyfin-access"
 import { RequestTierCheck } from "./request-tier-check"
 
-const SERVICE_LABEL = { plex: "Plex", jellyfin: "Jellyfin" } as const
+const SERVICE_LABEL = { plex: "Plex" } as const
 
 /**
  * When the member last played on Plex, from the daily Tautulli read
@@ -47,16 +48,18 @@ function LastSeenOnPlex({ header, f }: { header: UserDetailHeaderData; f: BoundF
 }
 
 /**
- * The member's account facts, when they last played on Plex and whether the
- * inactivity sweep may remove them, their Jellyfin access (P11.10), their
- * request tier, their activity timeline (P10.6) and the danger zone (P11.13).
+ * The member's account facts, when they last played on Plex, whether the
+ * inactivity sweep may remove them and their warning emails, their request tier, their activity timeline (P10.6) and the danger zone (P11.13).
  */
 export async function OverviewTab({ header, f }: { header: UserDetailHeaderData; f: BoundFormat }) {
-  const [timeline, tiers] = await Promise.all([
+  // The sweep never removes an admin or the server owner, so its switch and its emails would say nothing
+  const sweepApplies = Boolean(header.plexUserId) && !header.isAdmin && !header.isOwner
+  const [timeline, tiers, inactivityEmails] = await Promise.all([
     getUserActivityTimeline({ userId: header.id, pageSize: 10 }),
     header.plexUserId
       ? prisma.user.findUnique({ where: { id: header.id }, select: { requestTiersExcluded: true } })
       : null,
+    sweepApplies ? getMemberInactivityEmails(header.id) : null,
   ])
   const { discord } = header
 
@@ -66,13 +69,6 @@ export async function OverviewTab({ header, f }: { header: UserDetailHeaderData;
         <DetailItem label="Email">{header.email ?? "Not set"}</DetailItem>
         <DetailItem label="Service" testId="admin-user-service">
           {SERVICE_LABEL[header.primaryService]}
-          {header.services
-            .filter((service) => service !== header.primaryService)
-            .map((service) => (
-              <span key={service} className="block text-caption text-muted-foreground">
-                Also on {SERVICE_LABEL[service]}
-              </span>
-            ))}
         </DetailItem>
         <DetailItem label="Joined" testId="admin-user-created-timestamp">
           {f.dateTime(header.createdAt, { zoneLabel: true })}
@@ -97,22 +93,12 @@ export async function OverviewTab({ header, f }: { header: UserDetailHeaderData;
             "Not linked"
           )}
         </DetailItem>
-        {header.jellyfinUserId && (
-          <>
-            <DetailItem label="Jellyfin ID" testId="admin-user-jellyfin-id">
-              <span className="font-mono text-label break-all">{header.jellyfinUserId}</span>
-            </DetailItem>
-            <DetailItem label="Jellyfin access">
-              <JellyfinAccess userId={header.id} name={header.name} status={header.jellyfinStatus ?? "unknown"} />
-            </DetailItem>
-          </>
-        )}
-        {/* The sweep never removes an admin or the server owner, so the switch would do nothing */}
-        {header.plexUserId && !header.isAdmin && !header.isOwner && (
+        {sweepApplies && (
           <DetailItem label="Inactivity">
             <InactivityExclusion userId={header.id} name={header.name} excluded={header.inactivityExcluded} />
           </DetailItem>
         )}
+        {inactivityEmails && <InactivityEmails emails={inactivityEmails} f={f} />}
       </dl>
 
       {tiers && (

@@ -22,7 +22,9 @@ const LABELS: Record<keyof InventoryCounts, string> = {
   llmUsage: "AI usage records",
   llmUsageAnonymised: "Admin AI records about them (text removed)",
   chatConversation: "Assistant conversations",
-  chatConversationMessage: "Assistant page messages",
+  chatConversationMessage: "Assistant page messages, with their tool calls",
+  conversationReview: "Conversation reviews",
+  conversationFinding: "Conversation review findings",
   discordChatSession: "Discord chat sessions",
   discordCommandLog: "Discord command log entries",
   discordPendingSelection: "Pending Discord selections",
@@ -33,6 +35,8 @@ const LABELS: Record<keyof InventoryCounts, string> = {
   watchlistSyncHistory: "Watchlist history items",
   inviteUsage: "Invite redemptions",
   subscription: "Subscription record",
+  cleanupProtection: "Leaving soon keeps",
+  inactivityNotice: "Inactivity emails",
   affiliateApplication: "Affiliate applications",
   affiliateInvite: "Unused affiliate invites",
   affiliateInviteKept: "Used affiliate invites (kept, without their name)",
@@ -51,7 +55,6 @@ export function planLines(plan: ErasePlan): string[] {
   const lines: string[] = []
   if (plan.cancelStripe) lines.push("Cancels their Stripe subscription now.")
   if (plan.services.includes("plex")) lines.push("Removes their access to the Plex server.")
-  if (plan.services.includes("jellyfin")) lines.push("Disables their Jellyfin account.")
   if (plan.discordLinked) lines.push("Clears their Discord role and revokes the Discord link.")
   lines.push("Signs them out everywhere.")
   return lines

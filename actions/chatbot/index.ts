@@ -1,8 +1,8 @@
 "use server"
 
-import { refresh } from "next/cache"
 import { z } from "zod"
 
+import { refreshView } from "@/lib/actions/invalidate"
 import { permissionAction } from "@/lib/actions/define-action"
 import { fail, ok, type ActionResult } from "@/lib/actions/result"
 import { runChatbotForUser } from "@/lib/chatbot/assistant"
@@ -67,7 +67,7 @@ export const chatWithAdminBot = permissionAction({
 
     const question: ChatMessage = { role: "user", content: message, timestamp: Date.now() }
     const [messages, settings] = await Promise.all([contextFor(conversationId, question), getFormatSettings()])
-    const result = await runChatbotForUser({
+    const { response: result, toolLog } = await runChatbotForUser({
       userId,
       messages,
       conversationId,
@@ -89,10 +89,11 @@ export const chatWithAdminBot = permissionAction({
         answer: result.message,
         title: conversationId ? undefined : titleFrom(message),
         asAdmin: session.user.isAdmin,
+        toolLog,
       })
       if (!stored) return fail("NOT_FOUND", GONE)
       // The history lists the conversation first
-      refresh()
+      refreshView()
     }
     return ok({ message: result.message, conversationId: result.conversationId })
   },

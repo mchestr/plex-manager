@@ -20,7 +20,7 @@ import { parseArgs } from "node:util"
 
 import type { LLMProviderId } from "@/lib/llm/models"
 
-const KEY_ENV: Record<LLMProviderId, string> = {
+const KEY_ENV: Record<Exclude<LLMProviderId, "chatgpt">, string> = {
   anthropic: "ANTHROPIC_API_KEY",
   openai: "OPENAI_API_KEY",
   google: "GOOGLE_GENERATIVE_AI_API_KEY",
@@ -75,8 +75,8 @@ async function main() {
       },
       now: () => new Date(),
       liveDeps: (ref, effort) => {
-        const apiKey = process.env[KEY_ENV[ref.provider]]
-        if (!apiKey && ref.provider !== "openai-compatible") throw new Error(`Set ${KEY_ENV[ref.provider]} to call ${ref.provider}`)
+        const apiKey = ref.provider === "chatgpt" ? undefined : process.env[KEY_ENV[ref.provider]]
+        if (!apiKey && ref.provider !== "openai-compatible" && ref.provider !== "chatgpt") throw new Error(`Set ${KEY_ENV[ref.provider]} to call ${ref.provider}`)
         const row = evalRow(ref, { apiKey, baseUrl: process.env.OPENAI_COMPATIBLE_BASE_URL ?? "http://localhost:11434/v1", effort })
         return { resolve: async (_purpose, override) => resolveModel(row, override.model ?? ref.id), record: async () => {} }
       },

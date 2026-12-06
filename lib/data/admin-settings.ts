@@ -1,7 +1,8 @@
 /**
- * The settings page's reads (P11.5, BP-06): server-only, each admin-checked
- * next to its data. None returns a stored secret: secrets come back as their
- * last four and the origin they may go to (`describeSecret`, SEC-31).
+ * The reads of the settings pages (P11.5, BP-06): Settings, and the Settings
+ * tabs of AI, Discord and Rewind. Server-only, each admin-checked next to its
+ * data. None returns a stored secret: secrets come back as their last four and
+ * the origin they may go to (`describeSecret`, SEC-31).
  *
  * @module lib/data/admin-settings
  */
@@ -38,11 +39,18 @@ const NON_SECRET_CONFIG_SELECT = {
   wrappedEnabled: true,
   ...REWIND_SETTINGS_SELECT,
   timezone: true,
+  serverName: true,
+  loginSubtitle: true,
+  accentColor: true,
   stripeEnabled: true,
   stripePriceIds: true,
   llmDailyCapPerUserUsd: true,
   llmDailyCapAdminUsd: true,
   llmDailyCapServerUsd: true,
+  judgeNightlyEnabled: true,
+  judgeSampleRate: true,
+  judgeMinTurns: true,
+  llmDailyCapJudgeUsd: true,
   updatedAt: true,
   updatedBy: true,
 } as const
@@ -100,11 +108,18 @@ export async function getConfig() {
       rewindDisabledPages: null,
       rewindNotifyChannels: ["discord", "banner"],
       timezone: null,
+      serverName: null,
+      loginSubtitle: null,
+      accentColor: null,
       stripeEnabled: false,
       stripePriceIds: null,
       llmDailyCapPerUserUsd: 0.5,
       llmDailyCapAdminUsd: 5,
       llmDailyCapServerUsd: 5,
+      judgeNightlyEnabled: false,
+      judgeSampleRate: 100,
+      judgeMinTurns: 2,
+      llmDailyCapJudgeUsd: 1,
       updatedAt: new Date(),
       updatedBy: null,
     }
@@ -210,8 +225,8 @@ export async function getAdminSettings() {
     config,
     chatLLMProvider,
     wrappedLLMProvider,
+    judgeLLMProvider,
     plexServer,
-    jellyfinServer,
     tautulli,
     overseerr,
     sonarr,
@@ -222,8 +237,8 @@ export async function getAdminSettings() {
     getConfig(),
     prisma.lLMProvider.findFirst({ where: { isActive: true, purpose: "chat" } }),
     prisma.lLMProvider.findFirst({ where: { isActive: true, purpose: "wrapped" } }),
+    prisma.lLMProvider.findFirst({ where: { isActive: true, purpose: "judge" } }),
     getActiveService("plex"),
-    getActiveService("jellyfin"),
     getActiveService("tautulli"),
     getActiveService("overseerr"),
     getActiveService("sonarr"),
@@ -255,10 +270,10 @@ export async function getAdminSettings() {
     config,
     chatLLMProvider: sanitizedChatLLMProvider,
     wrappedLLMProvider: sanitizedWrappedLLMProvider,
+    judgeLLMProvider: omitSecret("LLMProvider", judgeLLMProvider, "apiKey", llmDestination),
     // Keep llmProvider for backward compatibility (returns wrapped provider)
     llmProvider: sanitizedWrappedLLMProvider,
     plexServer: omitSecret("PlexServer", plexServer, "token", serverUrl),
-    jellyfinServer: omitSecret("JellyfinServer", jellyfinServer, "apiKey", serverUrl),
     tautulli: omitSecret("Tautulli", tautulli, "apiKey", serverUrl),
     overseerr: omitSecret("Overseerr", overseerr, "apiKey", serverUrl),
     sonarr: omitSecret("Sonarr", sonarr, "apiKey", serverUrl),

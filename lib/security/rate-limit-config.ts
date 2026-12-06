@@ -7,7 +7,7 @@
  * Playwright global setup can read the names to clear stale counters. The
  * limiter itself is `lib/security/rate-limit.ts`.
  *
- * Names are `feature` or `feature:scope`, such as `auth:jellyfin:user`.
+ * Names are `feature` or `feature:scope`, such as `invite:validate`.
  * Rewind limits start with `rw:`.
  *
  * @module lib/security/rate-limit-config
@@ -45,6 +45,12 @@ export const LIMITS = {
   "affiliate:invite": { points: 20, duration: HOUR },
   // Member removals per admin (P11.13)
   "admin:remove-member": { points: 10, duration: HOUR },
+  // Media cleanup previews: the preview route by address, the preview actions per admin
+  "admin:cleanup-preview": { points: 120, duration: MINUTE },
+  // Every media cleanup admin write (rules, titles, settings, runs), per admin
+  "admin:cleanup": { points: 60, duration: 10 * MINUTE },
+  // A member's Keep and end-Keep in media cleanup
+  "cleanup:keep": { points: 30, duration: HOUR },
   // Deleting a mark or a watchlist item from /account, per member (P11.15)
   "account:data": { points: 60, duration: HOUR },
   checkout: { points: 10, duration: MINUTE },
@@ -53,10 +59,9 @@ export const LIMITS = {
   // Setup-code guesses per address before first-run setup completes (P11.32)
   "setup:claim": { points: 5, duration: MINUTE },
   "auth:plex": { points: 20, duration: 15 * MINUTE },
-  "auth:jellyfin:ip": { points: 10, duration: 15 * MINUTE },
-  "auth:jellyfin:user": { points: 5, duration: 15 * MINUTE },
   "invite:validate": { points: 20, duration: 15 * MINUTE },
-  "invite:redeem": { points: 10, duration: 15 * MINUTE },
+  // Unsubscribe link checks per address: the page's button and the mail providers' one-click POST
+  "email:unsubscribe": { points: 20, duration: 15 * MINUTE },
   "plex:pin:create": { points: 30, duration: 10 * MINUTE },
   "plex:pin:poll": { points: 300, duration: 10 * MINUTE },
   // Setup's server choice per address (P10.25): each one calls plex.tv and probes the server
@@ -68,6 +73,14 @@ export const LIMITS = {
   "llm:assistant:support": { points: 30, duration: HOUR },
   // Deleting a conversation from the assistant page's history, per user
   "assistant:history": { points: 60, duration: HOUR },
+  // Conversation reviews asked for per admin; each one spends on the judge model
+  "judge-review": { points: 10, duration: HOUR },
+  // MCP requests per API token (/api/mcp); each action's own limit still applies
+  mcp: { points: 120, duration: MINUTE },
+  // MCP requests per address, counted before the token is looked up
+  "mcp:ip": { points: 600, duration: MINUTE },
+  // API tokens made per admin
+  "admin:api-tokens": { points: 10, duration: HOUR },
   "llm:discord:dm": { points: 20, duration: HOUR },
   "llm:discord:dm:day": { points: 100, duration: DAY },
   "discord:mystats": { points: 5, duration: HOUR },

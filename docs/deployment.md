@@ -27,8 +27,9 @@ in [the environment reference](environment.md). Backups and upgrades are in
   URLs are https (see `ALLOW_INSECURE_HTTP` for a LAN-only install).
 - A Plex server you own, and Tautulli: the setup wizard needs both.
   Overseerr, Sonarr, Radarr, OpenAI (for the Rewind writer and the admin
-  assistant) and Discord are optional wizard steps; Jellyfin, Stripe and the
-  other AI providers are set up later in Admin → Settings.
+  assistant) and Discord are optional wizard steps; Stripe is
+  set up later in Admin → Settings, and the other AI providers in Admin → AI →
+  Settings.
 
 ## Install with Docker Compose
 
@@ -174,7 +175,7 @@ docker compose logs app | grep 'Setup code'
 Open `https://plex.example.com/setup`, enter the code, and follow the wizard: it
 connects your Plex server and the optional services, and the Plex server owner
 becomes the admin. The claim lasts 12 hours in that browser and ends when setup
-completes. Jellyfin is added afterwards in Admin → Settings. To use a fixed
+completes. To use a fixed
 value instead of the printed code, set `SETUP_TOKEN` (at least 16 characters,
 `openssl rand -hex 16`) in `.env` and run `docker compose up -d` (a plain
 restart does not read `.env` again); it stays valid while it is set, so remove
@@ -259,7 +260,10 @@ npm run start:prod
 - On `docker stop` (SIGTERM) the app drains running jobs, stops the Discord bot
   and releases its lock, closes its connections, and exits with 0, or with 1
   if that takes longer than `SHUTDOWN_GRACE_MS` (default 8000 ms, below
-  Docker's 10 s stop timeout). The image and `npm run start:prod` set
+  Docker's 10 s stop timeout); the `Shutdown deadline passed` line then names
+  the tasks still running. While Redis is down or reconnecting, the queue
+  workers close without waiting for their running jobs, which BullMQ's stall
+  check hands to the next worker. The image and `npm run start:prod` set
   `NEXT_MANUAL_SIG_HANDLE=true` so the app handles the signal instead of Next;
   in-flight requests finish inside the same grace window because the process
   exits last.
@@ -282,7 +286,7 @@ npm run start:prod
   `/api/health?probe=live`, which never touches either.
 - **Metrics.** Set `METRICS_TOKEN` to serve Prometheus metrics at `/api/metrics`
   ([operations](operations.md#request-ids-and-metrics)).
-- **Discord.** Turn the bot on in Admin → Settings → Discord; it starts within
+- **Discord.** Turn the bot on in Admin → Discord → Settings; it starts within
   10 s, with no restart. Register the slash commands with
   `docker compose exec app node scripts/dist/register-discord-commands.cjs`
   (from a checkout, `npm run register-discord-commands`), and the linked-role

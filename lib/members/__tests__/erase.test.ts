@@ -44,13 +44,13 @@ jest.mock('@/lib/utils/logger', () => ({
   createLogger: () => ({ debug: jest.fn(), info: jest.fn(), warn: jest.fn(), error: jest.fn() }),
 }))
 
-const COUNTS = { user: 1, plexWrapped: 2, userMediaMark: 3 } as unknown as InventoryCounts
+const COUNTS = { user: 1, plexWrapped: 2, userMediaMark: 3, cleanupProtection: 2 } as unknown as InventoryCounts
 const SUBJECT = { userId: 'member-1', discordUserIds: ['discord-1'], wrappedIds: ['w-1'], generationIds: ['g-1'] }
 const TX = asTransactionClient({})
 
 function memberRow(overrides: Record<string, unknown> = {}) {
   return {
-    ...buildUser({ id: 'member-1', plexUserId: 'plex-1', jellyfinUserId: null, isAdmin: false }),
+    ...buildUser({ id: 'member-1', plexUserId: 'plex-1', isAdmin: false }),
     subscription: { status: 'ACTIVE', stripeSubscriptionId: 'sub_1', stripeCustomerId: 'cus_1' },
     discordConnection: { discordUserId: 'discord-1' },
     ...overrides,
@@ -86,7 +86,7 @@ describe('eraseMember', () => {
 
   it('blocks nothing on a dry run or for a member without a Plex id', async () => {
     await eraseMember('member-1', { actorId: 'admin-1', dryRun: true, block: true })
-    prismaMock.user.findUnique.mockResolvedValue(memberRow({ plexUserId: null, jellyfinUserId: 'jf-1' }) as never)
+    prismaMock.user.findUnique.mockResolvedValue(memberRow({ plexUserId: null }) as never)
     await eraseMember('member-1', { actorId: 'admin-1', dryRun: false, block: true })
     expect(blockPlexAccount).not.toHaveBeenCalled()
   })
@@ -102,7 +102,7 @@ describe('eraseMember', () => {
         counts: COUNTS,
         outcome: {
           stripe: 'canceled',
-          access: { plex: 'removed', jellyfin: undefined },
+          access: { plex: 'removed' },
           discord: { linked: true, roleCleared: true, grantRevoked: true },
           jobsRemoved: 1,
         },
@@ -123,6 +123,13 @@ describe('eraseMember', () => {
     )
     const details = JSON.stringify(jest.mocked(recordAuditEvent).mock.calls[0][2])
     expect(details).not.toContain('@')
+  })
+
+  it("reports and audits the member's Leaving soon keeps in the counts", async () => {
+    const result = await erase()
+
+    expect(result).toMatchObject({ success: true, data: { counts: { cleanupProtection: 2 } } })
+    expect(jest.mocked(recordAuditEvent).mock.calls[0][2]).toMatchObject({ counts: { cleanupProtection: 2 } })
   })
 
   it('makes no external call and writes nothing on a dry run', async () => {

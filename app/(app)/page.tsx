@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { StatusScreen } from "@/components/ui/status-screen";
 import { monogramFor, serverName as getServerName } from "@/lib/brand";
+import { getBranding } from "@/lib/branding/settings";
 import { prisma } from "@/lib/prisma";
 import { icons } from "@/lib/ui/icons";
 import { safeCallbackPath } from "@/lib/validations/callback-path";
@@ -38,7 +39,7 @@ export default async function Home({ searchParams }: HomeProps) {
   const callbackPath = safeCallbackPath((await searchParams).callbackUrl);
 
   if (session?.user?.id) {
-    // Signed in already (or back from Jellyfin): go where the sign-in link pointed
+    // Signed in already: go where the sign-in link pointed
     if (callbackPath && callbackPath !== "/" && !callbackPath.startsWith("/?")) {
       redirect(callbackPath as Route);
     }
@@ -50,17 +51,14 @@ export default async function Home({ searchParams }: HomeProps) {
     );
   }
 
-  const [plexServer, jellyfinServer, discordIntegration, serverName] = await Promise.all([
+  const [plexServer, discordIntegration, serverName, branding] = await Promise.all([
     getActiveService("plex"),
-    prisma.jellyfinServer.findFirst({ where: { isActive: true, enabledForLogin: true }, orderBy: { updatedAt: "desc" } }),
     prisma.discordIntegration.findUnique({ where: { id: "discord" }, select: { serverInviteCode: true } }),
     getServerName(),
+    getBranding(),
   ]);
 
-  const hasPlex = !!plexServer;
-  const hasJellyfin = !!jellyfinServer;
-
-  if (!hasPlex && !hasJellyfin) {
+  if (!plexServer) {
     const inviteCode = discordIntegration?.serverInviteCode;
     return (
       <PublicShell serverName={serverName}>
@@ -91,12 +89,12 @@ export default async function Home({ searchParams }: HomeProps) {
   }
 
   return (
-    <PublicShell serverName={serverName}>
+    <PublicShell serverName={serverName} background={branding.assets["login-background"]}>
       <MemberPass
         serverName={serverName}
         monogram={monogramFor(serverName)}
-        plex={hasPlex}
-        jellyfin={hasJellyfin}
+        iconSrc={branding.assets.icon}
+        subtitle={branding.loginSubtitle}
         callbackUrl={callbackPath ?? undefined}
       />
     </PublicShell>

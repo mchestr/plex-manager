@@ -19,18 +19,21 @@ model User {
   image                 String?
   plexUserId            String?                @unique
   plexAuthToken         String? // Plex auth token (stored during login for watchlist API access)
-  jellyfinUserId        String?                @unique // Jellyfin user ID (if user was created via Jellyfin invite)
   primaryAuthService    AuthService? // The service the member joined with; written at invite, sign-in and import (P11.10)
   isAdmin               Boolean                @default(false)
   role                  String? // A built-in non-admin role key (lib/permissions); null = none. An unknown value grants nothing
-  onboardingStatus      Json?                  @default("{\"plex\": false, \"jellyfin\": false}") // Track onboarding completion per service
+  onboardingStatus      Json?                  @default("{\"plex\": false}") // Track onboarding completion per service
   plexWrapped           PlexWrapped[]
   llmUsage              LLMUsage[]
   chatConversations     ChatConversation[]
+  reviewsRequested      ConversationReview[]   @relation("ReviewRequestedBy")
+  findingsTriaged       ConversationFinding[]  @relation("FindingTriagedBy")
+  apiTokens             ApiToken[]
   inviteUsages          InviteUsage[]
   discordConnection     DiscordConnection?
   discordOAuthStates    DiscordOAuthState[]
   userMediaMarks        UserMediaMark[]
+  cleanupKeeps          CleanupProtection[]
   watchlistSyncSettings WatchlistSyncSettings?
   watchlistSyncHistory  WatchlistSyncHistory[]
   subscription          Subscription?
@@ -53,9 +56,11 @@ model User {
   watchHoursReadAt      DateTime? // When watchHours was last read
   accessEndedAt         DateTime? // When the member's media server access last ended
   accessRestoredAt      DateTime? // When access came back after it ended (a sign-in with access, or a run that saw the share again); the inactivity sweep counts from it
-  lastSeenAt            DateTime? // Start of the member's newest play in Tautulli (last_seen); never moves back (lib/inactivity/sync.ts)
+  lastSeenAt            DateTime? // Start of the member's newest play in Tautulli (last_seen), or the time of a read that found a play still open; never moves back (lib/inactivity/sync.ts)
   lastSeenReadAt        DateTime? // When the daily activity read last found the member in Tautulli
   inactivityExcluded    Boolean                @default(false) // The inactivity sweep never removes this member's Plex access
+  inactivityEmailsOff   Boolean                @default(false) // The member turned off the warning emails before removal for inactivity
+  inactivityNotices     InactivityNotice[]
   createdAt             DateTime               @default(now())
   updatedAt             DateTime               @updatedAt
 
@@ -67,7 +72,6 @@ model User {
 /// A member's media server (P11.10). `lib/member/service.ts` reads it with the linked identifiers.
 enum AuthService {
   plex
-  jellyfin
 }
 
 // Setup and Configuration models
@@ -102,22 +106,6 @@ model PlexServer {
 
   @@index([isActive])
   @@index([adminPlexUserId])
-}
-
-model JellyfinServer {
-  id              String   @id @default(cuid())
-  name            String
-  url             String // Full URL including protocol, hostname, and port (e.g. http://jellyfin.example.com:8096)
-  publicUrl       String? // Public facing URL (e.g. https://jellyfin.example.com)
-  apiKey          String // Jellyfin API key for admin operations
-  adminUserId     String? // Jellyfin user ID of the admin who configured this server
-  isActive        Boolean  @default(true)
-  enabledForLogin Boolean  @default(true) // "Allow Jellyfin sign-in": when false, Jellyfin sign-in is refused and hidden from the login page
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
-
-  @@index([isActive])
-  @@index([adminUserId])
 }
 
 model Tautulli {
@@ -172,10 +160,23 @@ model Radarr {
   @@index([isActive])
 }
 
+// One installation-wide OpenAI connection shared by the web and worker processes.
+model ChatGPTConnection {
+  id           String   @id
+  hostId       String   @default(uuid())
+  revision     Int      @default(0)
+  clientId     String?
+  subject      String?
+  email        String?
+  accessToken  String?
+  refreshToken String?
+  expiresAt    DateTime?
+}
+
 model LLMProvider {
   id          String   @id @default(cuid())
   provider    String // Currently "openai", but extensible for other providers
-  purpose     String // "chat" or "wrapped" - distinguishes between chat assistant and wrapped generation configs
+  purpose     String // "chat", "wrapped" or "judge" - distinguishes between chat assistant, wrapped generation and conversation review configs
   apiKey      String
   model       String // Required - no default model allowed
   temperature Float? // Temperature setting (0.0-2.0), null uses model default
@@ -411,9 +412,13 @@ model ChatConversation {
   lastMessageAt   DateTime?
   createdAt       DateTime                  @default(now())
   endedAt         DateTime?
+  /// Written by enqueueReview and persistReview only to take this row's lock; nothing reads it.
+  reviewLockedAt  DateTime?
   usage           LLMUsage[]
   discordSessions DiscordChatSession[]
   messages        ChatConversationMessage[]
+  reviews         ConversationReview[]
+  findings        ConversationFinding[]
 
   @@index([userId, lastMessageAt])
   @@index([lastMessageAt])
@@ -421,16 +426,47 @@ model ChatConversation {
 }
 
 /// One message of an admin assistant conversation, kept for its history page (lib/chatbot/history.ts)
+/// A personal token for the MCP endpoint (`/api/mcp`, docs/mcp.md). Only its SHA-256 is stored;
+/// the owner sees the token once, when it is made
+model ApiToken {
+  id         String        @id @default(cuid())
+  userId     String
+  user       User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// The owner's label, such as "Claude Code on my laptop"
+  name       String
+  /// SHA-256 of the token, hex
+  tokenHash  String        @unique
+  /// The token's first characters, so the owner can tell tokens apart
+  prefix     String
+  /// What the token may do: every tool its owner may use, or only the tools that read
+  scope      ApiTokenScope @default(full)
+  lastUsedAt DateTime?
+  expiresAt  DateTime?
+  revokedAt  DateTime?
+  createdAt  DateTime      @default(now())
+
+  @@index([userId])
+}
+
+enum ApiTokenScope {
+  full
+  read
+}
+
 model ChatConversationMessage {
-  id             String           @id @default(cuid())
+  id             String                @id @default(cuid())
   conversationId String
-  conversation   ChatConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  conversation   ChatConversation      @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   role           ChatMessageRole
   /// Encrypted at rest
   content        String
   /// The tools an answer used, as `[{ tool, description }]`
   sources        Json?
-  createdAt      DateTime         @default(now())
+  /// The turn's tool calls, redacted and capped, as JSON `[{ tool, args, result, ok, truncated? }]`;
+  /// assistant messages only, encrypted at rest
+  toolLog        String?
+  createdAt      DateTime              @default(now())
+  findings       ConversationFinding[]
 
   @@index([conversationId, createdAt])
 }
@@ -440,42 +476,151 @@ enum ChatMessageRole {
   assistant
 }
 
+/// One judge run over an admin assistant conversation
+model ConversationReview {
+  id              String                    @id @default(cuid())
+  conversationId  String
+  conversation    ChatConversation          @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  status          ConversationReviewStatus  @default(queued)
+  trigger         ConversationReviewTrigger
+  requestedById   String? // The admin, for a manual review
+  requestedBy     User?                     @relation("ReviewRequestedBy", fields: [requestedById], references: [id], onDelete: SetNull)
+  model           String?
+  promptVersion   String?
+  reviewedThrough DateTime? // createdAt of the newest message the judge saw
+  summary         String? // Encrypted at rest
+  errorCode       String? // generateStructured's code, never provider text
+  startedAt       DateTime?
+  /// Fencing token: incremented by every run start; a run's writes are conditional on it. Not a retry count.
+  runToken        Int                       @default(0)
+  createdAt       DateTime                  @default(now())
+  completedAt     DateTime?
+  findings        ConversationFinding[]
+  usage           LLMUsage[]
+
+  @@index([conversationId, createdAt])
+  @@index([status])
+}
+
+enum ConversationReviewStatus {
+  queued
+  running
+  done
+  failed
+}
+
+enum ConversationReviewTrigger {
+  manual
+  nightly
+}
+
+/// One problem the judge found in an admin assistant answer, kept across reviews by its fingerprint
+model ConversationFinding {
+  id             String                   @id @default(cuid())
+  reviewId       String
+  review         ConversationReview       @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  conversationId String
+  conversation   ChatConversation         @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  messageId      String?
+  message        ChatConversationMessage? @relation(fields: [messageId], references: [id], onDelete: SetNull)
+  type           FindingType
+  severity       FindingSeverity
+  claim          String // Encrypted at rest
+  evidence       String // Encrypted at rest
+  suggestion     String // Encrypted at rest
+  tool           String?
+  evidenceSource EvidenceSource
+  evidenceCheck  EvidenceCheck            @default(unverified)
+  fingerprint    String // sha256(type | tool ?? '' | messageId)
+  seenCount      Int                      @default(1)
+  lastSeenAt     DateTime                 @default(now())
+  status         FindingStatus            @default(open)
+  note           String? // Encrypted at rest
+  triagedById    String?
+  triagedBy      User?                    @relation("FindingTriagedBy", fields: [triagedById], references: [id], onDelete: SetNull)
+  triagedAt      DateTime?
+  createdAt      DateTime                 @default(now())
+
+  @@unique([conversationId, fingerprint])
+  @@index([status, createdAt])
+  @@index([type, status])
+}
+
+enum FindingType {
+  wrong_fact
+  unsupported_claim
+  missing_capability
+  wrong_tool
+  unneeded_refusal
+  misread_question
+}
+
+enum FindingSeverity {
+  low
+  medium
+  high
+}
+
+enum FindingStatus {
+  open
+  fixed
+  wont_fix
+  false_alarm
+}
+
+enum EvidenceSource {
+  tool_result
+  earlier_message
+  catalog
+  none
+}
+
+enum EvidenceCheck {
+  verified
+  unverified
+  not_applicable
+}
+
 // LLM Usage tracking for cost analysis
 // This model stores ALL LLM usage, including regenerations of wrapped content
 // wrappedId is optional to allow tracking LLM usage even without a wrapped
 model LLMUsage {
-  id                 String            @id @default(cuid())
-  wrappedId          String? // Optional - allows tracking usage without a wrapped
-  wrapped            PlexWrapped?      @relation(fields: [wrappedId], references: [id], onDelete: SetNull)
-  chatConversationId String?
-  chatConversation   ChatConversation? @relation(fields: [chatConversationId], references: [id], onDelete: SetNull)
-  userId             String
-  user               User              @relation(fields: [userId], references: [id], onDelete: Cascade)
-  provider           String // Currently "openai", but extensible for other providers
-  model              String? // Model used (e.g., "gpt-4", "openai/gpt-4")
-  prompt             String? // The prompt sent to the LLM; null once removed by the October 2026 privacy clean-up (P0.20)
-  response           String? // The full response from the LLM; null once removed by the October 2026 privacy clean-up (P0.20)
-  promptTokens       Int // Number of tokens in the prompt
-  completionTokens   Int // Number of tokens in the completion
-  totalTokens        Int // Total tokens used
-  cost               Float // Estimated cost in USD
-  cachedInputTokens  Int               @default(0)
-  reasoningTokens    Int               @default(0)
-  serviceTier        String?
-  batchId            String?
-  promptVersion      String?
-  factsHash          String?
-  generationId       String?
-  generation         RewindGeneration? @relation(fields: [generationId], references: [id], onDelete: SetNull)
-  outcome            String            @default("ok") // "ok", or why a billed call failed
+  id                   String              @id @default(cuid())
+  wrappedId            String? // Optional - allows tracking usage without a wrapped
+  wrapped              PlexWrapped?        @relation(fields: [wrappedId], references: [id], onDelete: SetNull)
+  chatConversationId   String?
+  chatConversation     ChatConversation?   @relation(fields: [chatConversationId], references: [id], onDelete: SetNull)
+  // The judge review this call ran for; judge calls never set chatConversationId
+  conversationReviewId String?
+  conversationReview   ConversationReview? @relation(fields: [conversationReviewId], references: [id], onDelete: SetNull)
+  userId               String
+  user                 User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  provider             String // Currently "openai", but extensible for other providers
+  model                String? // Model used (e.g., "gpt-4", "openai/gpt-4")
+  prompt               String? // The prompt sent to the LLM; null once removed by the October 2026 privacy clean-up (P0.20)
+  response             String? // The full response from the LLM; null once removed by the October 2026 privacy clean-up (P0.20)
+  promptTokens         Int // Number of tokens in the prompt
+  completionTokens     Int // Number of tokens in the completion
+  totalTokens          Int // Total tokens used
+  cost                 Float // Estimated cost in USD
+  cachedInputTokens    Int                 @default(0)
+  reasoningTokens      Int                 @default(0)
+  serviceTier          String?
+  batchId              String?
+  promptVersion        String?
+  factsHash            String?
+  generationId         String?
+  generation           RewindGeneration?   @relation(fields: [generationId], references: [id], onDelete: SetNull)
+  outcome              String              @default("ok") // "ok", or why a billed call failed
   // The LLM usage list's row: the conversation id for assistant calls, else unique to the call (P10.2)
-  groupKey           String            @default(uuid())
-  createdAt          DateTime          @default(now())
+  groupKey             String              @default(uuid())
+  createdAt            DateTime            @default(now())
 
   @@index([userId])
   @@index([wrappedId])
   @@index([generationId])
   @@index([chatConversationId])
+  @@index([conversationReviewId, createdAt])
   @@index([groupKey, createdAt])
   @@index([provider])
   @@index([createdAt])
@@ -498,6 +643,9 @@ model Config {
   timezone                     String? // IANA zone of the server; null resolves to TZ, then UTC
   locale                       String    @default("en-US") // BCP 47 locale for dates and numbers
   serverName                   String? // Brand name; null falls back to the Plex server's name
+  loginSubtitle                String? // A line under the name on the sign-in screen (Settings, Appearance)
+  accentColor                  String? // "#RRGGBB" the primary tokens derive from; null keeps the default amber
+  brandAssetVersions           Json? // { [BrandAsset.kind]: sha256 } for each uploaded image, so the layout never reads BrandAsset
   rewindSeasonOpens            String    @default("12-01") // month-day, in the server zone
   rewindSeasonCloses           String    @default("01-31") // month-day, in the server zone
   rewindEnabled                Boolean   @default(false)
@@ -518,6 +666,10 @@ model Config {
   llmDailyCapPerUserUsd        Float     @default(0.5) // Daily assistant spend per member, server-zone day (P4.20)
   llmDailyCapAdminUsd          Float     @default(5) // Daily assistant spend per admin
   llmDailyCapServerUsd         Float     @default(5) // Daily assistant spend for the whole server
+  judgeNightlyEnabled          Boolean   @default(false) // Review sampled admin assistant conversations every night
+  judgeSampleRate              Int       @default(100) // Percent of changed conversations the nightly sweep reviews
+  judgeMinTurns                Int       @default(2) // Fewest user messages a conversation needs before the nightly sweep reviews it
+  llmDailyCapJudgeUsd          Float     @default(1) // Daily conversation review spend for the whole server
   lastRetentionRunAt           DateTime? // When the retention sweep last finished (P11.14)
   lastRetentionSummary         Json? // That run's per-rule counts (P11.14)
   discordStatsEnabled          Boolean   @default(false) // Rename Discord channels with live server stats
@@ -537,6 +689,18 @@ model Config {
   encryptionFieldsHash         String? // "<kid>:<ENCRYPTED_FIELDS hash>" the last full re-encryption finished under (P11.1)
   updatedAt                    DateTime  @updatedAt
   updatedBy                    String? // User ID who last updated this config
+}
+
+// The uploaded brand images (Settings, Appearance), one row per kind
+// (lib/branding/assets.ts). Served by /api/branding/[kind]; never secret.
+model BrandAsset {
+  kind        String   @id // "wordmark", "icon", "favicon", "login-background"
+  contentType String // Sniffed from the bytes, never taken from the upload
+  data        Bytes
+  sha256      String // The version in each asset URL (?v=), so browsers can cache it for good
+  size        Int
+  updatedAt   DateTime @updatedAt
+  updatedBy   String?
 }
 
 model DiscordIntegration {
@@ -677,9 +841,6 @@ model Invite {
   librarySectionIds String? // JSON array of Plex library section IDs to share (null = all libraries)
   allowDownloads    Boolean @default(false) // Allow downloads (Plex allowSync)
 
-  // Jellyfin-specific library access settings
-  jellyfinLibraryIds String? // JSON array of Jellyfin library IDs to grant access (null = all libraries)
-
   usages InviteUsage[]
 
   // Affiliate invites: a member's single-use Plex invite. Admin invites keep the defaults
@@ -814,7 +975,6 @@ enum MediaType {
 
 enum ServerType {
   PLEX
-  JELLYFIN
 }
 
 enum MarkType {
@@ -970,7 +1130,6 @@ model Subscription {
   cancelAtPeriodEnd    Boolean            @default(false)
   canceledAt           DateTime? // When the subscription was canceled
   plexInviteStatus     String? // Tracks Plex invite lifecycle (e.g. "invited", "accepted")
-  jellyfinAccessStatus String? // The Jellyfin account the grant or revoke left: "enabled", "disabled" or "skipped" (P11.11)
   accessSkipCode       String? // Why the last grant or revoke changed nothing, e.g. "NO_MEMBER_SERVICE"; null after one that acted
   stripeEventAt        DateTime? // `created` of the newest Stripe event applied; older events are skipped (SEC-37)
   createdAt            DateTime           @default(now())
@@ -1039,12 +1198,14 @@ model RequestTierRun {
 
 /// Settings of the inactivity sweep (lib/inactivity/settings.ts): one row, id "inactivity".
 model InactivitySettings {
-  id            String    @id @default("inactivity")
-  enabled       Boolean   @default(false) // Remove Plex access from inactive members in the daily run
-  thresholdDays Int       @default(180) // Days without a play (or since joining) before a member counts as inactive
-  runStartedAt  DateTime? // Claim of the run in progress: renewed every 5 minutes, cleared when it ends, stale after 30 minutes
-  updatedAt     DateTime  @updatedAt
-  updatedBy     String?
+  id              String    @id @default("inactivity")
+  enabled         Boolean   @default(false) // Remove Plex access from inactive members in the daily run
+  thresholdDays   Int       @default(180) // Days without a play (or since joining) before a member counts as inactive
+  runStartedAt    DateTime? // Claim of the run in progress: renewed every 5 minutes, cleared when it ends, stale after 30 minutes
+  warningsEnabled Boolean   @default(false) // Email members before the run removes them. Removal waits for the last warning
+  warningDays     Int[]     @default([30, 7, 1]) // Days before the removal date that a warning goes out, largest first
+  updatedAt       DateTime  @updatedAt
+  updatedBy       String?
 }
 
 /// One daily member activity run (lib/inactivity/run.ts): the last seen read from Tautulli, then the inactivity sweep when it is on.
@@ -1061,8 +1222,235 @@ model InactivityRun {
   blocked       String? // Why the sweep removed no one (InactivityBlock), when it did not act
   error         String? // Why the last seen read failed
   entries       Json // InactivityEntry[]: member ids, outcomes and last seen dates, never names
+  warned        Int       @default(0) // Warning emails this run planned
+  newestPlayAt  DateTime? // The newest play on the whole server that this run read; the preview's removal gate uses it
 
   @@index([startedAt])
+}
+
+/// Media cleanup: one row, id "cleanup" (lib/cleanup/settings.ts). Off until an admin turns it on.
+model CleanupSettings {
+  id                 String    @id @default("cleanup")
+  enabled            Boolean   @default(false) // Runs may change Leaving soon and delete through Radarr and Sonarr
+  enabledAt          DateTime? // When the feature was last turned on
+  pausedAt           DateTime? // "Pause all cleanup": every change stops until Resume
+  pausedBy           String? // Admin user id
+  holdUntil          String? // Day key (server zone): nothing is deleted before it (turn on, resume)
+  runClaimAt         DateTime? // Claim of a live run or an act run: renewed every 5 minutes, stale after 30
+  readClaimAt        DateTime? // Claim of a library read: renewed every 5 minutes, stale after 30
+  collectionsClaimAt DateTime? // Claim of a Plex collection sync: renewed every 5 minutes, stale after 30
+  collectionsDirtyAt DateTime? // Leaving soon changed after the last Plex collection sync started
+  options            Json      @default("{}") // CleanupOptions (lib/validations/cleanup-options.ts)
+  runtime            Json      @default("{}") // CleanupRuntime: Plex collection ids, notices (lib/cleanup/schema/runtime.ts)
+  updatedAt          DateTime  @updatedAt
+  updatedBy          String? // Admin user id of the last options change
+}
+
+/// One media cleanup rule (lib/cleanup/rules.ts): level, libraries, conditions, protections and Then in definition.
+model CleanupRule {
+  id            String    @id @default(cuid())
+  name          String    @unique
+  mode          String    @default("dryRun") // dryRun | reviewFirst | automatic
+  revision      Int       @default(1) // Raised by every save, mode change and rename (compare-and-set). Runs never change it
+  definition    Json // RuleDefinition (lib/validations/cleanup-rule.ts)
+  schemaVersion Int       @default(1) // RuleDefinition.schemaVersion, copied for queries
+  origin        Json? // { kind: "recipe", recipeId, recipeVersion, values } | { kind: "duplicate", ruleId } | { kind: "blank" }
+  stats         Json      @default("{}") // RuleStats: newest evaluation, dry-run history (lib/cleanup/schema/stats.ts)
+  turnedOnAt    DateTime? // When the rule last left Dry run
+  lastDryRunAt  DateTime?
+  createdAt     DateTime  @default(now())
+  createdBy     String // Admin user id
+  updatedAt     DateTime  @updatedAt
+  updatedBy     String? // Admin user id
+
+  @@index([mode])
+}
+
+/// A title in Leaving soon, or held by the entry check (lib/cleanup/run/*). An exit moves it to CleanupOutcome.
+model CleanupItem {
+  id                  String    @id @default(cuid())
+  itemKey             String    @unique // "movie:tmdb:753342", "show:tvdb:121361", "season:tvdb:121361:4"
+  level               String // movie | show | season
+  titleKey            String // "tmdb:753342", "tvdb:121361" (the show's key for a season)
+  sectionId           String // Plex library section of the managed copy
+  ratingKey           String // Plex rating key of the managed copy (poster, collection)
+  title               String // Movie or show title
+  year                Int?
+  seasonNumber        Int?
+  episodeCount        Int? // Seasons: episodes on disk
+  seasonCount         Int? // Shows: seasons on disk
+  sizeBytes           BigInt // 0 when the snapshot size is unknown: the act step then holds it (holdCode "noValue:size")
+  arr                 Json // ArrRef: service, id, titleSlug, path, unmonitored?
+  state               String // held | leaving | approved | deleting
+  ruleIds             String[] // Live rules that hold the item
+  action              String // ActionId: the most careful action of the holding rules
+  importListExclusion Boolean   @default(false)
+  needsApproval       Boolean   @default(false) // A holding rule is in Review first
+  heldAt              DateTime? // Set while state is held
+  enteredAt           DateTime? // Joined Leaving soon; null while held
+  leaveOn             String? // Day key; null while held. Never moves earlier
+  firstLeaveOn        String? // The first leave date members saw
+  postponedAt         DateTime?
+  postponedBy         String? // Admin user id
+  approvedAt          DateTime?
+  approvedBy          String? // Admin user id
+  holdCode            String? // Why it cannot go now (a needed value is unknown)
+  deferredAt          DateTime? // Somebody played it during the last act run
+  failCode            String? // Last deletion failure
+  failCount           Int       @default(0)
+  why                 Json // WhySnapshot of the last check, no member ids
+  lastRunId           String?
+  checkedAt           DateTime
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  @@index([state, leaveOn])
+  @@index([sectionId, state])
+  @@index([titleKey])
+  @@index([ruleIds], type: Gin)
+}
+
+/// What happened to a title that left Leaving soon: deleted, failed, rescued or released (history).
+model CleanupOutcome {
+  id           String    @id @default(cuid())
+  itemKey      String
+  level        String
+  titleKey     String
+  sectionId    String
+  ratingKey    String
+  title        String
+  year         Int?
+  seasonNumber Int?
+  kind         String // deleted | failed | rescued | released
+  reason       String // OutcomeReason (lib/cleanup/outcomes.ts)
+  detail       Json? // { conditionId?, protectionId?, code?, service? }
+  ruleIds      String[]
+  action       String?
+  sizeBytes    BigInt    @default(0) // Size when it left
+  freedBytes   BigInt    @default(0) // Deleted only, "up to"; 0 when the record was already gone
+  alreadyGone  Boolean   @default(false)
+  approvedBy   String? // "automatic", or the admin user id who approved the batch
+  enteredAt    DateTime?
+  leaveOn      String?
+  why          Json? // WhySnapshot the run saw, no member ids
+  runId        String?
+  actedAt      DateTime  @default(now())
+
+  @@index([kind, actedAt])
+  @@index([actedAt])
+  @@index([itemKey, actedAt])
+}
+
+/// A member Keep or an admin exclusion of one title (lib/cleanup/protections.ts).
+model CleanupProtection {
+  id            String    @id @default(cuid())
+  kind          String // memberKeep | adminExclude
+  itemKey       String
+  level         String
+  titleKey      String
+  title         String
+  year          Int?
+  seasonNumber  Int?
+  sectionId     String?
+  ratingKey     String?
+  externalIds   Json? // { tmdb?, tvdb?, imdb? } of the title at creation, so a later release can match a protection by any shared id
+  memberId      String? // The member who kept it; null for an exclusion
+  member        User?     @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  createdBy     String // The member, or the admin who excluded it
+  note          String? // Exclusions only; admins only
+  expiresAt     DateTime? // Keeps always; exclusions when an end date is set
+  status        String    @default("active") // active | ended
+  endedAt       DateTime?
+  endedBy       String? // self | admin | expired
+  endedByUserId String?
+  activeKey     String?   @unique // "keep:<itemKey>:<memberId>" or "exclude:<itemKey>" while active; null once ended
+  restore       Json? // RestoreItem: the CleanupItem a Keep took out, for Undo
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([memberId, status])
+  @@index([kind, status])
+  @@index([itemKey])
+  @@index([titleKey])
+}
+
+/// One media cleanup run: a dry run, a live run (evaluate, Leaving soon, deletions) or an act run (deletions).
+model CleanupRun {
+  id         String    @id @default(cuid())
+  kind       String // dryRun | run | act
+  trigger    String // scheduled | admin | create | approval
+  actorId    String? // Admin user id; null for the schedule
+  snapshotId String?
+  startedAt  DateTime  @default(now())
+  finishedAt DateTime?
+  ruleIds    String[]
+  checked    Int       @default(0)
+  matched    Int       @default(0)
+  joined     Int       @default(0)
+  held       Int       @default(0)
+  rescued    Int       @default(0)
+  deleted    Int       @default(0)
+  failed     Int       @default(0)
+  deferred   Int       @default(0)
+  freedBytes BigInt    @default(0)
+  outcome    String? // RunOutcome (lib/cleanup/blocks.ts)
+  blocks     Json      @default("[]") // Block[]
+  error      String? // An error code, never a message
+  entries    Json      @default("[]") // RunRuleEntry[]: counts per rule, ids only
+
+  @@index([startedAt])
+  @@index([kind, startedAt])
+}
+
+/// One read of the library data (lib/cleanup/snapshot/read.ts): source results and server-wide facts.
+model CleanupSnapshot {
+  id         String                @id @default(cuid())
+  status     String // reading | complete | failed
+  trigger    String // scheduled | admin | system
+  actorId    String?
+  startedAt  DateTime              @default(now())
+  finishedAt DateTime?
+  sources    Json                  @default("[]") // SourceStatus[]
+  facts      Json                  @default("{}") // SnapshotFacts: history start, users, libraries, disk, collections
+  parts      CleanupSnapshotPart[]
+
+  @@index([status, finishedAt])
+}
+
+/// The items of one level in one library read: SnapshotItem[] in one Json document.
+model CleanupSnapshotPart {
+  id         String          @id @default(cuid())
+  snapshotId String
+  snapshot   CleanupSnapshot @relation(fields: [snapshotId], references: [id], onDelete: Cascade)
+  level      String // movie | show | season
+  itemCount  Int
+  items      Json // SnapshotItem[] (lib/cleanup/schema/snapshot.ts)
+
+  @@unique([snapshotId, level])
+}
+
+/// One warning email that the inactivity sweep plans for a member before removal
+/// (lib/inactivity/notices.ts): the outbox row, its dedupe key and its result.
+/// Ids, dates and codes only, never an address or the email text.
+model InactivityNotice {
+  id          String    @id @default(cuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  cycleAt     DateTime // The last active time of the cycle. A play or a return starts a new cycle
+  leadDays    Int // The stage: days before the removal date (30, 7 or 1 with the default leads)
+  removeAfter DateTime // Start of the removal date in the cycle's zone. The sweep never removes the member before it
+  status      String    @default("pending") // pending, sending, sent, skipped, failed or cancelled
+  code        String? // Why it was skipped, failed or cancelled, from a closed list
+  attempts    Int       @default(0) // Send attempts that claimed the row
+  runId       String? // The InactivityRun that planned it. No relation: runs are pruned to 30
+  zone        String // The member zone of the cycle. Every date of the cycle uses it
+  handledAt   DateTime? // When it was sent or skipped
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([userId, cycleAt, removeAfter, leadDays])
+  @@index([status, updatedAt])
+  @@index([createdAt])
 }
 
 // An MCP server the admin assistant can call (Streamable HTTP). A tool is off
@@ -1089,6 +1477,22 @@ model KnowledgeSource {
   repo      String // owner/name
   ref       String   @default("main") // Branch, tag or commit
   path      String   @default("") // Only files under this folder; empty = the whole repo
+  token     String? // ENCRYPTED: a GitHub token for a private repository
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([isActive])
+}
+
+// A GitHub repository of Agent Skills (folders holding a SKILL.md) the admin
+// assistant lists and follows.
+model SkillSource {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  repo      String // owner/name
+  ref       String   @default("main")
+  path      String   @default("") // Only skills under this folder; empty = the whole repo
   token     String? // ENCRYPTED: a GitHub token for a private repository
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
