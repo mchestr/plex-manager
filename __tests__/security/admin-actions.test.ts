@@ -1,11 +1,18 @@
 /**
+ * @jest-environment node
+ */
+
+/**
  * Security tests for admin server actions and loaders (P11.5): actions refuse
  * signed-out and non-admin callers with `UNAUTHENTICATED` and `FORBIDDEN`
  * without a throw; loaders throw the digests the error boundaries read.
+ * Server code only, so the node environment: the media cleanup actions load
+ * BullMQ, whose `msgpackr` import has no CommonJS build for jsdom.
  */
 
 import { setLLMDisabled } from '@/actions/admin/admin-config'
-import { runMemberActivityNow, setMemberInactivityExcluded, updateInactivitySettings } from '@/actions/admin/inactivity'
+import { sendTestEmail } from '@/actions/admin/email'
+import { runMemberActivityNow, setMemberInactivityExcluded, updateInactivitySettings, updateInactivityWarnings } from '@/actions/admin/inactivity'
 import { getLLMUsageRecords, getLLMUsageById } from '@/lib/data/llm-usage'
 import { setUserDisabled, setUserRole, updateUserAdminStatus } from '@/actions/admin/admin-users'
 import { getConfig } from '@/lib/data/admin-settings'
@@ -14,9 +21,23 @@ import { AuditEventType, logAuditEvent } from '@/lib/security/audit-log'
 import { assertPermission } from '@/lib/admin'
 import { authErrorKind } from '@/lib/auth-errors'
 import { getServerSession } from 'next-auth'
+import { enqueueFromRequest } from '@/lib/queue/request-path'
 import { mockReset } from 'jest-mock-extended'
 import { asTransactionClient, prismaMock } from '@/__tests__/helpers/prisma-mock'
 import { buildUser } from '@/__tests__/helpers/factories'
+import * as cleanupItems from '@/actions/admin/cleanup-items'
+import * as cleanupPreview from '@/actions/admin/cleanup-preview'
+import * as cleanupProtections from '@/actions/admin/cleanup-protections'
+import * as cleanupRules from '@/actions/admin/cleanup-rules'
+import * as cleanupSettings from '@/actions/admin/cleanup-settings'
+import { getCleanupHistory } from '@/lib/data/cleanup-history'
+import { getCleanupLeavingSoon } from '@/lib/data/cleanup-leaving'
+import { getCleanupOverview } from '@/lib/data/cleanup-overview'
+import { getCleanupProtections } from '@/lib/data/cleanup-protections'
+import { getCleanupRuleEditor } from '@/lib/data/cleanup-editor'
+import { getCleanupSettings } from '@/lib/data/cleanup-settings'
+import { getCleanupTurnOn } from '@/lib/data/cleanup-turn-on'
+import { revalidatePath } from 'next/cache'
 
 jest.mock('@/lib/security/audit-log', () => ({
   ...jest.requireActual('@/lib/security/audit-log'),
@@ -34,6 +55,8 @@ jest.mock('@/lib/prisma', () => require('@/__tests__/helpers/prisma-mock').prism
 // The inactivity actions queue a job or run the sweep; a refused caller reaches neither.
 jest.mock('@/lib/queue/request-path', () => ({ enqueueFromRequest: jest.fn(), isDeduplicatedJobPending: jest.fn() }))
 jest.mock('@/lib/inactivity/run', () => ({ runMemberActivity: jest.fn() }))
+// The test email action reads the address only once email is set up; a set-up here makes its guard the only thing that stops a caller.
+jest.mock('@/lib/email/config', () => ({ ...jest.requireActual('@/lib/email/config'), emailConfigured: jest.fn(() => true) }))
 
 beforeEach(() => mockReset(prismaMock))
 
@@ -269,9 +292,17 @@ describe('Admin Actions Security', () => {
         if (open) transactional.push(`user.update in ${transaction}`)
         return buildUser({ id: 'member-1' })
       }) as never)
+      prismaMock.chatConversation.findMany.mockImplementation((async () => {
+        if (open) transactional.push(`chatConversation.findMany in ${transaction}`)
+        return [{ id: 'conversation-1' }, { id: 'conversation-2' }]
+      }) as never)
       prismaMock.chatConversation.updateMany.mockImplementation((async () => {
         if (open) transactional.push(`chatConversation.updateMany in ${transaction}`)
         return { count: 2 }
+      }) as never)
+      prismaMock.conversationFinding.deleteMany.mockImplementation((async () => {
+        if (open) transactional.push(`conversationFinding.deleteMany in ${transaction}`)
+        return { count: 1 }
       }) as never)
     })
 
@@ -348,8 +379,21 @@ describe('Admin Actions Security', () => {
       expect(prismaMock.chatConversationMessage.deleteMany).toHaveBeenCalledWith({
         where: { conversation: { userId: 'member-1', endedAt: { not: null } } },
       })
+      // Their judge findings quote the same answers, so they go with them (lib/judge/end.ts)
+      expect(prismaMock.chatConversation.findMany).toHaveBeenCalledWith({
+        where: { userId: 'member-1', endedAt: null, discordSessions: { none: {} } },
+        select: { id: true },
+      })
+      expect(prismaMock.conversationFinding.deleteMany).toHaveBeenCalledWith({
+        where: { conversationId: { in: ['conversation-1', 'conversation-2'] }, conversation: { endedAt: { not: null } } },
+      })
       // One transaction, so a failure ending them undoes the demotion and a retry does both
-      expect(transactional).toEqual(['user.update in 1', 'chatConversation.updateMany in 1'])
+      expect(transactional).toEqual([
+        'user.update in 1',
+        'chatConversation.findMany in 1',
+        'chatConversation.updateMany in 1',
+        'conversationFinding.deleteMany in 1',
+      ])
     })
 
     it('reports a failure ending the conversations without auditing the demotion or ending sessions', async () => {
@@ -607,15 +651,60 @@ describe('Roles', () => {
       await expect(getLLMUsageRecords()).rejects.toMatchObject({ digest: expect.any(String) })
     })
 
-    it('refuse a Support user the inactivity sweep: its settings, Run now and the member exclusion', async () => {
+    it('refuse a Support user the inactivity sweep: its settings, the warning emails, Run now and the member exclusion', async () => {
       asSupport()
 
       await expect(updateInactivitySettings({ enabled: true, thresholdDays: 90 })).resolves.toMatchObject({ success: false, code: 'FORBIDDEN' })
+      await expect(updateInactivityWarnings({ warningsEnabled: true, warningDays: [30, 7, 1] })).resolves.toMatchObject({ success: false, code: 'FORBIDDEN' })
       await expect(runMemberActivityNow({ confirmedUserIds: ['member-1'] })).resolves.toMatchObject({ success: false, code: 'FORBIDDEN' })
       await expect(setMemberInactivityExcluded({ userId: 'member-1', excluded: true })).resolves.toMatchObject({ success: false, code: 'FORBIDDEN' })
       expect(prismaMock.inactivitySettings.upsert).not.toHaveBeenCalled()
       expect(prismaMock.user.updateMany).not.toHaveBeenCalled()
       expect(logAuditEvent).not.toHaveBeenCalled()
+    })
+
+    it('refuse signed-out callers, members and Support users the warning emails, before any read, write or audit row', async () => {
+      const input = { warningsEnabled: true, warningDays: [30, 7, 1] }
+      signedOut()
+      await expect(updateInactivityWarnings(input)).resolves.toMatchObject({ success: false, code: 'UNAUTHENTICATED' })
+
+      asMember()
+      await expect(updateInactivityWarnings(input)).resolves.toMatchObject({ success: false, code: 'FORBIDDEN' })
+
+      asSupport()
+      await expect(updateInactivityWarnings(input)).resolves.toMatchObject({ success: false, code: 'FORBIDDEN' })
+      expect(prismaMock.$transaction).not.toHaveBeenCalled()
+      expect(prismaMock.inactivitySettings.findUnique).not.toHaveBeenCalled()
+      expect(prismaMock.inactivitySettings.upsert).not.toHaveBeenCalled()
+      expect(prismaMock.auditLog.create).not.toHaveBeenCalled()
+      expect(logAuditEvent).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('the test email', () => {
+    it('refuses signed-out callers, members and Support users before it reads, queues, sends or audits anything', async () => {
+      jest.clearAllMocks()
+      signedOut()
+      await expect(sendTestEmail()).resolves.toMatchObject({ success: false, code: 'UNAUTHENTICATED' })
+
+      asMember()
+      await expect(sendTestEmail()).resolves.toMatchObject({ success: false, code: 'FORBIDDEN' })
+
+      asSupport()
+      await expect(sendTestEmail()).resolves.toMatchObject({ success: false, code: 'FORBIDDEN' })
+      expect(prismaMock.user.findUnique).not.toHaveBeenCalledWith(expect.objectContaining({ select: { email: true } }))
+      expect(enqueueFromRequest).not.toHaveBeenCalled()
+      expect(prismaMock.auditLog.create).not.toHaveBeenCalled()
+      expect(logAuditEvent).not.toHaveBeenCalled()
+    })
+
+    it('lets an admin through to the address read, so the checks above can fail', async () => {
+      jest.clearAllMocks()
+      asAdmin()
+      prismaMock.user.findUnique.mockResolvedValue(buildUser({ id: 'admin-user-id', email: null }))
+
+      await expect(sendTestEmail()).resolves.toMatchObject({ success: false, code: 'VALIDATION' })
+      expect(prismaMock.user.findUnique).toHaveBeenCalledWith(expect.objectContaining({ select: { email: true } }))
     })
   })
 
@@ -644,5 +733,82 @@ describe('Roles', () => {
 
       expect(authErrorKind(error as Error & { digest?: string })).toBe('unauthenticated')
     })
+  })
+})
+
+describe('Media cleanup admin actions and loaders', () => {
+  // Every admin action of the five cleanup modules (TS 10.2), by module. A new export fails the first case until it is listed here.
+  const ACTIONS: Record<string, Record<string, unknown>> = {
+    'admin/cleanup-rules': cleanupRules,
+    'admin/cleanup-preview': cleanupPreview,
+    'admin/cleanup-items': cleanupItems,
+    'admin/cleanup-protections': cleanupProtections,
+    'admin/cleanup-settings': cleanupSettings,
+  }
+  const LISTED: Record<string, string[]> = {
+    'admin/cleanup-rules': ['createCleanupRule', 'createCleanupRuleFromRecipe', 'saveCleanupRule', 'duplicateCleanupRule', 'deleteCleanupRule',
+      'turnOnCleanupRule', 'setCleanupRuleReviewFirst', 'moveCleanupRuleToDryRun', 'runCleanupRuleDryRun'],
+    'admin/cleanup-preview': ['previewCleanupRule', 'previewCleanupRecipe', 'previewCleanupProtectionImpact', 'getCleanupItemWhy'],
+    'admin/cleanup-items': ['deleteCleanupBatch', 'approveCleanupEntryBatch', 'getCleanupBatchSelection', 'postponeCleanupItems', 'excludeCleanupItems'],
+    'admin/cleanup-protections': ['removeCleanupKeep', 'removeCleanupExclusion', 'setCleanupExclusionEnd'],
+    'admin/cleanup-settings': ['updateCleanupSettings', 'pauseCleanup', 'resumeCleanup', 'runCleanupNow', 'refreshCleanupData', 'startCleanupFirstRead'],
+  }
+  const cases = Object.entries(LISTED).flatMap(([file, names]) =>
+    names.map((name) => [name, ACTIONS[file][name] as (input?: unknown) => Promise<unknown>] as const))
+  // Inputs that parse, so the guard is the only thing that can refuse the call
+  const INPUT = { ruleId: 'cleanup-rule-1', batchId: 'deletion-cleanup-rule-1', itemKeys: ['movie:tmdb:1'], keys: ['movie:tmdb:1'], days: 14, until: null,
+    keepId: 'keep-1', exclusionId: 'exclusion-1', itemKey: 'movie:tmdb:1' }
+
+  const asSupport = () => (getServerSession as jest.Mock).mockResolvedValue({ user: { id: 'support-1', isAdmin: false, role: 'support' } })
+
+  beforeEach(() => {
+    jest.clearAllMocks()
+  })
+
+  it('lists every export of the cleanup admin modules', () => {
+    for (const [file, module] of Object.entries(ACTIONS)) {
+      expect([file, Object.keys(module).sort()]).toEqual([file, [...LISTED[file]].sort()])
+    }
+  })
+
+  it.each(cases)('%s refuses a signed-out caller, a member and a Support user without a throw, before any read, write, queue or audit row', async (_name, action) => {
+    signedOut()
+    await expect(action(INPUT)).resolves.toMatchObject({ success: false, code: 'UNAUTHENTICATED' })
+    asMember()
+    await expect(action(INPUT)).resolves.toMatchObject({ success: false, code: 'FORBIDDEN' })
+    asSupport()
+    await expect(action(INPUT)).resolves.toMatchObject({ success: false, code: 'FORBIDDEN' })
+
+    expect(prismaMock.cleanupRule.findUnique).not.toHaveBeenCalled()
+    expect(prismaMock.cleanupRule.findMany).not.toHaveBeenCalled()
+    expect(prismaMock.cleanupItem.findMany).not.toHaveBeenCalled()
+    expect(prismaMock.cleanupSettings.findUnique).not.toHaveBeenCalled()
+    expect(prismaMock.$transaction).not.toHaveBeenCalled()
+    expect(prismaMock.auditLog.create).not.toHaveBeenCalled()
+    expect(logAuditEvent).not.toHaveBeenCalled()
+    expect(enqueueFromRequest).not.toHaveBeenCalled()
+    expect(revalidatePath).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['getCleanupOverview', () => getCleanupOverview()],
+    ['getCleanupRuleEditor', () => getCleanupRuleEditor({ ruleId: 'cleanup-rule-1' })],
+    ['getCleanupTurnOn', () => getCleanupTurnOn('cleanup-rule-1')],
+    ['getCleanupLeavingSoon', () => getCleanupLeavingSoon({})],
+    ['getCleanupProtections', () => getCleanupProtections({})],
+    ['getCleanupHistory', () => getCleanupHistory({})],
+    ['getCleanupSettings', () => getCleanupSettings()],
+  ] as const)('the loader %s throws the digests before it reads', async (_name, load) => {
+    signedOut()
+    await expect(load()).rejects.toMatchObject({ digest: 'PM_UNAUTHENTICATED' })
+    asMember()
+    await expect(load()).rejects.toMatchObject({ digest: 'PM_FORBIDDEN' })
+    asSupport()
+    await expect(load()).rejects.toMatchObject({ digest: 'PM_FORBIDDEN' })
+    expect(prismaMock.cleanupRule.findMany).not.toHaveBeenCalled()
+    expect(prismaMock.cleanupItem.findMany).not.toHaveBeenCalled()
+    expect(prismaMock.cleanupProtection.findMany).not.toHaveBeenCalled()
+    expect(prismaMock.cleanupOutcome.findMany).not.toHaveBeenCalled()
+    expect(prismaMock.auditLog.create).not.toHaveBeenCalled()
   })
 })

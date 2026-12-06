@@ -1,4 +1,8 @@
 /**
+ * @jest-environment node
+ */
+
+/**
  * Tests for the Discord role jobs (P4.18): `enqueueRoleSync`
  * (lib/discord/role-sync.ts) and the `DISCORD_ROLE_SYNC` and
  * `DISCORD_ROLE_RECONCILE` processors (lib/queue/jobs/discord-role.ts).
@@ -33,6 +37,7 @@ jest.mock("@/lib/queue/request-path", () => ({ enqueueFromRequest: jest.fn() }))
 jest.mock("@/lib/queue/redis-semaphore", () => ({ redisLimiter: { run: jest.fn() } }))
 jest.mock("@/lib/queue/jobs/watchlist-sync", () => ({ getWatchlistProcessor: jest.fn(() => null) }))
 jest.mock("@/lib/queue/jobs/stripe", () => ({ getStripeProcessor: jest.fn(() => null) }))
+jest.mock("@/lib/queue/jobs/conversation-review", () => ({ getConversationReviewProcessor: jest.fn(() => null) }))
 jest.mock("@/lib/utils/logger", () => ({
   createLogger: () => ({ info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() }),
 }))

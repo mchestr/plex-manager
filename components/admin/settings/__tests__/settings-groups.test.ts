@@ -3,7 +3,12 @@
  * nav, the Jump to Select and the page's group order.
  */
 
-import { SETTINGS_GROUPS, settingsNavItems, type SettingsNavStatuses } from '@/components/admin/settings/settings-groups'
+import {
+  SECTION_HEALTH_KEYS,
+  SETTINGS_GROUPS,
+  settingsNavItems,
+  type SettingsNavStatuses,
+} from '@/components/admin/settings/settings-groups'
 
 const STATUS: SettingsNavStatuses = {
   plex: 'ok',
@@ -11,14 +16,12 @@ const STATUS: SettingsNavStatuses = {
   overseerr: 'notConfigured',
   other: 'incomplete',
   stripe: 'disabled',
-  ai: 'degraded',
-  discord: 'untested',
-  rewind: 'ok',
 }
 
 describe('settings groups', () => {
-  it('lists the six groups in nav order', () => {
-    expect(SETTINGS_GROUPS.map((group) => group.label)).toEqual(['Media', 'Members', 'AI', 'Discord', 'Rewind', 'System'])
+  it('lists the three groups in nav order', () => {
+    expect(SETTINGS_GROUPS.map((group) => group.id)).toEqual(['connections', 'billing', 'system'])
+    expect(SETTINGS_GROUPS.map((group) => group.label)).toEqual(['Connections', 'Billing', 'System'])
   })
 
   it('puts each section in its group', () => {
@@ -26,12 +29,9 @@ describe('settings groups', () => {
     const labelsIn = (group: string) => items.filter((item) => item.group === group).map((item) => item.label)
 
     expect(Object.fromEntries(SETTINGS_GROUPS.map((group) => [group.id, labelsIn(group.id)]))).toEqual({
-      media: ['Plex server', 'Tautulli', 'Overseerr', 'Sonarr, Radarr, Jellyfin'],
-      members: ['Stripe billing', 'Request limits'],
-      ai: ['AI provider', 'Assistant sources'],
-      discord: ['Discord', 'Channel stats'],
-      rewind: ['Rewind'],
-      system: ['Time zone', 'Privacy', 'System information'],
+      connections: ['Plex server', 'Tautulli', 'Overseerr', 'Sonarr, Radarr', 'Email'],
+      billing: ['Stripe billing'],
+      system: ['Appearance', 'Logos and images', 'Time zone', 'API access', 'Privacy', 'System information'],
     })
   })
 
@@ -44,14 +44,12 @@ describe('settings groups', () => {
       'tautulli',
       'overseerr',
       'other',
+      'email',
       'stripe',
-      'request-tiers',
-      'ai',
-      'assistant',
-      'discord',
-      'channel-stats',
-      'rewind',
+      'appearance',
+      'brand-images',
       'time-zone',
+      'api-access',
       'privacy',
       'system',
     ])
@@ -67,16 +65,23 @@ describe('settings groups', () => {
       tautulli: 'unreachable',
       overseerr: 'notConfigured',
       other: 'incomplete',
+      email: undefined,
       stripe: 'disabled',
-      'request-tiers': undefined,
-      ai: 'degraded',
-      assistant: undefined,
-      discord: 'untested',
-      'channel-stats': undefined,
-      rewind: 'ok',
+      appearance: undefined,
+      'brand-images': undefined,
       'time-zone': undefined,
+      'api-access': undefined,
       privacy: undefined,
       system: undefined,
     })
+  })
+
+  it('names the health checks behind exactly the sections that have a status', () => {
+    const checked = settingsNavItems(STATUS)
+      .filter((item) => item.status !== undefined)
+      .map((item) => item.id)
+
+    expect(Object.keys(SECTION_HEALTH_KEYS).sort()).toEqual(checked.sort())
+    expect(SECTION_HEALTH_KEYS.other).toEqual(['sonarr', 'radarr'])
   })
 })

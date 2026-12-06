@@ -6,7 +6,7 @@ process: the single container, or the `worker` container when you split roles
 It serves users through native **slash commands** and a **DM-based AI
 assistant**; it does **not** monitor or read channel messages.
 
-**Admin → Settings → Discord → "Bot enabled"** is the main control. Turn it on
+**Admin → Discord → Settings → "Bot enabled"** is the main control. Turn it on
 and save a bot token, and the bot comes online within one poll (10 s by
 default), with no restart; turn it off and it goes offline the same way.
 
@@ -41,25 +41,6 @@ of the member's Tautulli history for their year, through the shared Tautulli
 limit, and keeps the result for 15 minutes (with Redis). The year is the
 member's current year in their own time zone, else the server's.
 
-### Jellyfin members
-
-A member whose account is on Jellyfin can link Discord and use `/help`,
-`/mymarks` and the assistant, and their linked role follows their Jellyfin
-account. The commands that read Plex answer with the reason instead of an
-empty result:
-
-| Command | Reply for a Jellyfin-only member |
-|---|---|
-| `/mystats` | "Stats use Plex watch history. Your account is on Jellyfin, so stats are not available yet." |
-| `/watching` | "This command shows Plex streams only. Your account is on Jellyfin." |
-| `/mark` | "`/mark` works with the Plex library only. Your account is on Jellyfin." |
-
-The assistant's Plex and Tautulli session tools return
-`{"unavailable":"jellyfin-member"}` for them, and the Discord system prompt
-names Jellyfin when a Jellyfin server is active, so the assistant explains
-this rather than reporting that nothing is playing. A member with both a Plex
-and a Jellyfin account uses every command with their Plex account.
-
 ## Prerequisites
 
 1. **Discord Application**
@@ -73,12 +54,12 @@ and a Jellyfin account uses every command with their Plex account.
      and `Send Messages` permission.
 2. **Linked Roles** — configure Discord Linked Roles in the admin UI. The bot
    exposes two role-connection metadata fields, `is_subscribed` (an entitled
-   member with access on Plex or Jellyfin) and `watched_hours` (this year's
+   member with access on Plex) and `watched_hours` (this year's
    hours, as `/mystats` reads them). Register them
    with `npm run register-discord-metadata`. See *Linked-role refresh* for
    when they are pushed.
 3. **Configuration** — the bot token and support channel/thread IDs are now
-   **managed in the admin UI** (`Admin → Settings → Discord`) and stored
+   **managed in the admin UI** (`Admin → Discord → Settings`) and stored
    **encrypted** in the database. Environment variables act as a **fallback**
    when the corresponding DB fields are unset, so existing deployments keep
    working:
@@ -87,7 +68,7 @@ and a Jellyfin account uses every command with their Plex account.
    # The bot uses a distributed DB lock, so only one pod runs it.
    # ENABLE_DISCORD_BOT="false"
 
-   # Fallbacks only — prefer setting these in Admin → Settings → Discord.
+   # Fallbacks only — prefer setting these in Admin → Discord → Settings.
    DISCORD_BOT_TOKEN=...
    DISCORD_SUPPORT_CHANNEL_ID=...   # optional; informational (pinned-post/portal)
    DISCORD_SUPPORT_THREAD_IDS=...   # optional, comma-delimited
@@ -105,10 +86,8 @@ and a Jellyfin account uses every command with their Plex account.
 A member's linked role follows their access:
 
 - `is_subscribed` is true only when the member is entitled (not disabled and,
-  with Stripe on, paying, exempt or an admin) **and** has access on one of
-  their services: Plex reports a share of the server, or their Jellyfin
-  account on the active server exists and is not disabled. When no service
-  grants access and one cannot answer, nothing is pushed and Discord keeps the
+  with Stripe on, paying, exempt or an admin) **and** Plex reports a share of
+  the server. When Plex cannot answer, nothing is pushed and Discord keeps the
   stored role. `platform_username` is the member's display name, never their
   email.
 - **Within minutes of an access change** — an unshare, demotion, disable or
@@ -161,8 +140,8 @@ npm run register-discord-commands -- --dry-run
 
 The script reads `DISCORD_BOT_TOKEN` and `DISCORD_CLIENT_ID` (or
 `NEXT_PUBLIC_DISCORD_CLIENT_ID`) from the environment or `.env`. When either is
-missing, it uses the bot token and client ID saved in Admin → Settings →
-Discord, read through `DATABASE_URL`. Without `DISCORD_GUILD_ID` the commands
+missing, it uses the bot token and client ID saved in Admin → Discord →
+Settings, read through `DATABASE_URL`. Without `DISCORD_GUILD_ID` the commands
 are global and can take up to an hour to appear; with it they appear at once in
 that server, which suits development. It performs an idempotent bulk overwrite
 of the application's commands. `register-discord-metadata` runs the same two
@@ -234,7 +213,7 @@ Discord allows about 1000 gateway logins (IDENTIFY) per bot per 24 hours and
 - **Fatal errors stop.** A rejected token (close code 4004) or invalid or
   disallowed intents (4013, 4014) will fail every time, so the bot stops trying,
   logs `discord.login_fatal` at error and shows **Login rejected** under
-  Admin, Settings, Discord. It tries again when a different token is saved.
+  Admin, Discord, Settings. It tries again when a different token is saved.
 - **Daily cap.** At most 100 login attempts in a rolling 24 hours, counted in
   Redis when `REDIS_URL` is set (so restarts do not clear the count) and in
   memory otherwise. Above it the bot logs `discord.login_daily_cap` at error and
@@ -248,7 +227,7 @@ Discord allows about 1000 gateway logins (IDENTIFY) per bot per 24 hours and
   `ShardResume`); the bot does not destroy the client for that.
 
 **After Discord resets a token:** generate a new one in the Discord Developer
-Portal (Bot, Reset Token) and paste it under Admin, Settings, Discord (Edit,
+Portal (Bot, Reset Token) and paste it under Admin, Discord, Settings (Edit,
 then Save changes). The bot
 logs in within one poll. While it was reset, check `plex_manager_discord_gateway_logins_24h`
 and the `ShardDisconnect` warnings (`code`, `reason`) in the log to see what
@@ -282,7 +261,7 @@ channel/thread IDs remain configurable (informational only).
 - Every model call from Discord writes one `LLMUsage` row: the member, the
   model, token counts and cost, and the prompt and response text (the whole
   conversation so far, tool results included). Admins can read these at
-  `/admin/llm-usage`, where opening a member's record or conversation writes a
+  `/admin/ai` (AI activity), where opening a member's record or conversation writes a
   `MEMBER_CONTENT_VIEWED` audit row (once an hour per admin and member).
 - The command log (`DiscordCommandLog`) keeps only the length of what a member
   types to the assistant (`argsLength`), never the text; `/admin/discord`
@@ -324,7 +303,7 @@ A refused message is answered with when the member can ask again, for example
 "You can ask again in 42 minutes", and makes no LLM call.
 
 On top of the message limits, the assistant has **daily spend caps**, set under
-Settings, LLM Configuration, Chat Assistant: per member (default $0.50), per
+Admin, AI, Settings, AI provider, Admin assistant: per member (default $0.50), per
 admin (default $5) and for the whole server (default $5), in US dollars per day
 in the server time zone. They count only assistant calls, both on the web and in
 Discord; Rewind generation has its own budget. The caps are checked before every

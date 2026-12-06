@@ -1,3 +1,4 @@
+/* eslint max-lines: ["error", { "max": 175, "skipBlankLines": true, "skipComments": true }] -- cohesive: a Record over every audit event type, so a new type does not compile without its words */
 /**
  * The words the audit log shows for each stored event type: a short label and
  * the category it is filed under. Client-safe: the event type enum is read as
@@ -5,18 +6,20 @@
  *
  * | Category        | Covers                                                                        |
  * |-----------------|-------------------------------------------------------------------------------|
- * | `members`       | Accounts, admin rights, roles, removal and import                             |
- * | `access`        | Plex share removals, Jellyfin access and the inactivity sweep                 |
+ * | `members`       | Accounts, admin rights, roles, removal, import and email preferences          |
+ * | `access`        | Plex share removals and the inactivity sweep                                  |
+ * | `cleanup`       | Rules, runs, Leaving soon, deletions, Keeps and exclusions                    |
  * | `sessions`      | Every session of a user ended                                                 |
  * | `invites`       | Admin invites and their redemption                                            |
  * | `affiliates`    | Applications, decisions, blocks and affiliate invites                         |
  * | `billing`       | Subscriptions, exemptions and failed Stripe events                            |
  * | `rewind`        | Shares, hidden titles, prompts, regeneration and the season console           |
- * | `assistant`     | Assistant tool calls, refusals and sources                                    |
+ * | `assistant`     | Assistant tool calls, refusals, sources, conversation reviews and triage      |
+ * | `api`           | Personal MCP tokens and the tool calls made with them                         |
  * | `discord`       | Discord links, refused commands and the bot settings                          |
  * | `announcements` | Announcements                                                                 |
  * | `jobs`          | The job queues                                                                |
- * | `settings`      | Settings, the time zone, LLM providers and the inactivity settings            |
+ * | `settings`      | Settings, the time zone, LLM providers, the inactivity settings, test emails  |
  * | `setup`         | First-run setup                                                               |
  * | `reads`         | Reads of member content and Rewinds, the assistant's app data reads, this log |
  *
@@ -33,12 +36,14 @@ import type { AuditEventType } from "@/lib/security/audit-log"
 export const AUDIT_CATEGORIES = [
   "members",
   "access",
+  "cleanup",
   "sessions",
   "invites",
   "affiliates",
   "billing",
   "rewind",
   "assistant",
+  "api",
   "discord",
   "announcements",
   "jobs",
@@ -54,13 +59,15 @@ export type AuditEventName = `${AuditEventType}`
 
 export const CATEGORY_LABELS: Record<AuditCategory, string> = {
   members: "Members and roles",
-  access: "Plex and Jellyfin access",
+  access: "Plex access",
+  cleanup: "Media cleanup",
   sessions: "Sign-in sessions",
   invites: "Invites",
   affiliates: "Affiliates",
   billing: "Billing",
   rewind: "Rewind",
   assistant: "Assistant",
+  api: "API access",
   discord: "Discord",
   announcements: "Announcements",
   jobs: "Job queues",
@@ -83,13 +90,34 @@ const AUDIT_EVENTS: Record<AuditEventName, EventWords> = {
   USER_ENABLED: { label: "Account enabled", category: "members" },
   MEMBER_ERASED: { label: "Member and their data removed", category: "members" },
   MEMBERS_IMPORTED: { label: "Members imported from Plex", category: "members" },
+  EMAIL_PREFERENCE_CHANGED: { label: "Email preference changed", category: "members" },
 
   MEMBER_UNSHARED: { label: "Plex access removed", category: "access" },
-  JELLYFIN_ACCESS_DISABLED: { label: "Jellyfin access turned off", category: "access" },
-  JELLYFIN_ACCESS_ENABLED: { label: "Jellyfin access turned on", category: "access" },
   INACTIVITY_SWEEP_RUN: { label: "Inactivity sweep ran", category: "access" },
   INACTIVITY_EXCLUSION_CHANGED: { label: "Inactivity exclusion changed", category: "access" },
   ACTIVITY_SYNC_TRIGGERED: { label: "Last seen check started", category: "access" },
+
+  CLEANUP_RULE_CREATED: { label: "Cleanup rule created", category: "cleanup" },
+  CLEANUP_RULE_CHANGED: { label: "Cleanup rule changed", category: "cleanup" },
+  CLEANUP_RULE_DELETED: { label: "Cleanup rule deleted", category: "cleanup" },
+  CLEANUP_RULE_MODE_CHANGED: { label: "Cleanup rule mode changed", category: "cleanup" },
+  CLEANUP_SETTINGS_CHANGED: { label: "Media cleanup settings changed", category: "cleanup" },
+  CLEANUP_PAUSED: { label: "Media cleanup paused", category: "cleanup" },
+  CLEANUP_RESUMED: { label: "Media cleanup resumed", category: "cleanup" },
+  CLEANUP_RUN_STARTED: { label: "Media cleanup run started", category: "cleanup" },
+  CLEANUP_RUN: { label: "Media cleanup ran", category: "cleanup" },
+  CLEANUP_ITEMS_ENTERED: { label: "Titles joined Leaving soon", category: "cleanup" },
+  CLEANUP_ITEMS_HELD: { label: "New matches held for review", category: "cleanup" },
+  CLEANUP_ITEMS_RELEASED: { label: "Titles released from Leaving soon", category: "cleanup" },
+  CLEANUP_BATCH_APPROVED: { label: "Cleanup batch approved", category: "cleanup" },
+  CLEANUP_ITEMS_POSTPONED: { label: "Leave dates postponed", category: "cleanup" },
+  CLEANUP_ITEMS_EXCLUDED: { label: "Titles excluded from cleanup", category: "cleanup" },
+  CLEANUP_EXCLUSION_CHANGED: { label: "Cleanup exclusion changed", category: "cleanup" },
+  CLEANUP_KEEP_ADDED: { label: "Title kept by a member", category: "cleanup" },
+  CLEANUP_KEEP_ENDED: { label: "Keep ended", category: "cleanup" },
+  CLEANUP_ITEM_RESCUED: { label: "Title rescued from Leaving soon", category: "cleanup" },
+  CLEANUP_ITEM_DELETED: { label: "Title deleted by cleanup", category: "cleanup" },
+  CLEANUP_ITEM_FAILED: { label: "Cleanup deletion failed", category: "cleanup" },
 
   SESSIONS_REVOKED: { label: "Signed out everywhere", category: "sessions" },
 
@@ -97,7 +125,6 @@ const AUDIT_EVENTS: Record<AuditEventName, EventWords> = {
   INVITE_DELETED: { label: "Invite deleted", category: "invites" },
   INVITE_CONSUMED: { label: "Invite used", category: "invites" },
   INVITE_PLEX_FAILURE: { label: "Invite failed on Plex", category: "invites" },
-  INVITE_JELLYFIN_FAILURE: { label: "Invite failed on Jellyfin", category: "invites" },
   INVITE_ROLLBACK: { label: "Invite use undone", category: "invites" },
   INVITE_ROLLBACK_FAILED: { label: "Invite use not undone", category: "invites" },
   INVITE_TRANSACTION_CONFLICT: { label: "Invite used twice at once", category: "invites" },
@@ -139,6 +166,12 @@ const AUDIT_EVENTS: Record<AuditEventName, EventWords> = {
   ASSISTANT_TOOL_DENIED: { label: "Assistant tool refused", category: "assistant" },
   ASSISTANT_MCP_CALL: { label: "Assistant MCP tool used", category: "assistant" },
   ASSISTANT_SOURCE_CHANGED: { label: "Assistant source changed", category: "assistant" },
+  CONVERSATION_REVIEW_REQUESTED: { label: "Conversation review requested", category: "assistant" },
+  CONVERSATION_FINDING_TRIAGED: { label: "Finding triaged", category: "assistant" },
+
+  API_TOKEN_CREATED: { label: "MCP token made", category: "api" },
+  API_TOKEN_REVOKED: { label: "MCP token revoked", category: "api" },
+  MCP_TOOL_CALLED: { label: "Tool used through MCP", category: "api" },
 
   DISCORD_ACCOUNT_LINKED: { label: "Discord account linked", category: "discord" },
   DISCORD_ACCOUNT_UNLINKED: { label: "Discord account unlinked", category: "discord" },
@@ -162,6 +195,7 @@ const AUDIT_EVENTS: Record<AuditEventName, EventWords> = {
   LLM_PROVIDER_CHANGED: { label: "LLM provider changed", category: "settings" },
   SERVICE_ROWS_DEDUPED: { label: "Duplicate services turned off", category: "settings" },
   INACTIVITY_SETTINGS_CHANGED: { label: "Inactivity settings changed", category: "settings" },
+  EMAIL_TEST_SENT: { label: "Test email sent", category: "settings" },
 
   SETUP_CLAIMED: { label: "Setup claimed", category: "setup" },
   SETUP_STEP_SKIPPED: { label: "Setup step skipped", category: "setup" },

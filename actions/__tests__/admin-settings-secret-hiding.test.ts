@@ -17,7 +17,6 @@ jest.mock('@/lib/prisma', () => ({
   prisma: {
     lLMProvider: { findFirst: jest.fn() },
     plexServer: { findFirst: jest.fn() },
-    jellyfinServer: { findFirst: jest.fn() },
     tautulli: { findFirst: jest.fn() },
     overseerr: { findFirst: jest.fn() },
     sonarr: { findFirst: jest.fn() },
@@ -39,7 +38,6 @@ jest.mock('@/lib/auth', () => ({
 const mockPrisma = prisma as unknown as {
   lLMProvider: { findFirst: jest.Mock }
   plexServer: { findFirst: jest.Mock }
-  jellyfinServer: { findFirst: jest.Mock }
   tautulli: { findFirst: jest.Mock }
   overseerr: { findFirst: jest.Mock }
   sonarr: { findFirst: jest.Mock }
@@ -76,7 +74,6 @@ describe('getAdminSettings secret hiding', () => {
 
     mockPrisma.lLMProvider.findFirst.mockResolvedValue(null)
     mockPrisma.plexServer.findFirst.mockResolvedValue(null)
-    mockPrisma.jellyfinServer.findFirst.mockResolvedValue(null)
     mockPrisma.tautulli.findFirst.mockResolvedValue(null)
     mockPrisma.overseerr.findFirst.mockResolvedValue(null)
     mockPrisma.sonarr.findFirst.mockResolvedValue(null)
@@ -102,6 +99,23 @@ describe('getAdminSettings secret hiding', () => {
 
     expect(JSON.stringify(settings)).not.toContain('sk-chat-secret')
     expect(JSON.stringify(settings)).not.toContain('sk-wrapped-secret')
+  })
+
+  it('strips the judge LLM API key and reads the judge provider by its purpose', async () => {
+    mockPrisma.lLMProvider.findFirst.mockImplementation(((args: { where: { purpose: string } }) =>
+      Promise.resolve(
+        args.where.purpose === 'judge'
+          ? { id: 'judge', provider: 'anthropic', purpose: 'judge', apiKey: 'sk-judge-secret-77ab', model: 'claude-sonnet-5-5', temperature: null, maxTokens: null, isActive: true }
+          : null
+      )) as never)
+
+    const settings = await getAdminSettings()
+
+    expect(mockPrisma.lLMProvider.findFirst).toHaveBeenCalledWith({ where: { isActive: true, purpose: 'judge' } })
+    expect(settings.judgeLLMProvider).not.toHaveProperty('apiKey')
+    expect(settings.judgeLLMProvider).toMatchObject({ secret: { last4: '77ab', origin: 'https://api.anthropic.com' }, model: 'claude-sonnet-5-5' })
+    expect(settings.chatLLMProvider).toBeNull()
+    expect(JSON.stringify(settings)).not.toContain('sk-judge-secret')
   })
 
   it('strips the Plex token and server API keys, exposing last4 and the URL origin', async () => {

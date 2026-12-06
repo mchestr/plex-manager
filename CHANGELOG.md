@@ -19,6 +19,132 @@ in `changelog.d/`. A pull request that touches `prisma/migrations/**`,
 the `breaking` label, must add one (the Changelog check); the `no-changelog`
 label skips it.
 
+## [0.13.1] - 2026-12-05
+
+### Upgrade notes
+
+- Take a `pg_dump -Fc` before you start the new release.
+- Hosted ChatGPT sign-in uses the public app URL and its configured port. Register the callback shown in AI settings with OpenAI and set `OPENAI_OAUTH_CLIENT_ID` before connecting a hosted account.
+
+### Changed
+
+- Select **OpenAI (ChatGPT plan)** in a feature’s AI provider dropdown to connect or manage the shared account.
+
+## [0.13.0] - 2026-12-05
+
+### Upgrade notes
+
+- Take a `pg_dump -Fc` before you start the new release.
+- **New tables:** the release adds database tables for media cleanup. Media cleanup is off after the upgrade, and nothing is deleted until an admin turns it on and turns a rule on.
+- **Kometa with `delete_collections: { configured: false }`:** add `managed: true` beside it. Without it, Kometa deletes the Leaving soon collections every run. plex-manager makes them again within the hour and shows a warning.
+- **Same paths:** Plex and Radarr or Sonarr must see media at the same paths. Titles whose files are outside the Radarr or Sonarr folders are never deleted.
+
+### Added
+
+- Admins can connect ChatGPT in AI settings and use their plan for the assistant, Rewind, or conversation review.
+- **Media cleanup** (Admin > Automations > Media cleanup): rules that find media nobody watches, a live preview with a reason for every title, and ten recipes to start from. A rule starts in Dry run and changes nothing until you turn it on.
+- **Leaving soon:** matches wait for a grace period in a Plex collection on Home and on a new member page. Members can keep a title there. Then Radarr or Sonarr deletes them, inside a daily budget, after a fresh check for plays, Keeps and requests.
+- **Protections, review and history:** global protections, admin exclusions, Review first batches and run history with audit rows. MCP tools to read cleanup state and change rules. Turning a rule on and approving deletions stay in the admin UI.
+- **Members:** a Leaving soon page, a Home row and a Keeps list on Account.
+
+## [0.12.0] - 2026-11-09
+
+### Upgrade notes
+
+- Take a `pg_dump -Fc` before you start the new release.
+- **Email (optional):** set `SMTP_URL` and `EMAIL_FROM` on the web and worker containers to send email. A server with a login also needs `SMTP_USER` and `SMTP_PASSWORD`. See `docs/email.md`.
+- **Unsubscribe links:** mail providers post to `/api/email/unsubscribe` from their own servers, and members open `/email/unsubscribe` from the email. If a CDN or a firewall in front of the app blocks countries or challenges bots, let both paths through. A new `NEXTAUTH_SECRET` stops every unsubscribe link already sent. See `docs/email.md`.
+- **New optional variable:** `RETENTION_INACTIVITY_NOTICE_DAYS` (default 180) sets the age in days after which the app deletes a warning email record, once the member's inactive period is over. Records of an open inactive period stay at any age. See `docs/privacy.md`.
+- **Inactive members:** this release adds the `InactivityNotice` table and new columns on `User`, `InactivitySettings` and `InactivityRun`, for the warning emails before removal. The migration only adds, so it needs no other step.
+- **Warning emails:** `EMAIL_REPLY_TO` is also the envelope sender, so your mail provider must accept it as a sender. Set it before you send the test email.
+- **Warning emails:** before you go back to a release older than the removal gate, turn automatic removal off. An older release ignores the removal dates the emails named and removes overdue members at once. Before you turn the emails on, follow the launch checklist in `docs/inactive-members.md`.
+
+### Added
+
+- **Email:** Admin > Settings > Email shows the mail server and sends a test email to you.
+- **Email:** one-click unsubscribe (RFC 8058) for the access reminders, the warning emails before removal for inactivity. A link only turns the emails off and needs no sign-in. The test email now carries the unsubscribe link and the `List-Unsubscribe` headers, so you can try them.
+- **Account:** an Email card with an Access reminders switch. It shows only while email is set up and the warning emails are on.
+- **Email:** the warning emails before the inactivity sweep removes a member: a first warning, reminders and a last warning, each sent between 09:00 and 20:00 in the member's zone. No member gets one until an admin turns the warning emails on. A failed warning logs `inactivity_notice.failed`. See `docs/email.md`.
+- **Email:** the test email now shows the first warning, with example dates.
+- **Inactive members:** the page lists the members who wait for the removal date a warning named, the members the next run warns for the first time, and the members the app cannot email, with the reason. While warning emails are off, the last two lists show what turning them on would do. Recent runs show how many warnings each run planned, and a member's Overview tab shows their warning emails.
+- **Inactive members:** warning emails before removal, 30, 7 and 1 days before by default, in a new Warning emails card. They are off until an admin turns them on, and they need email and Redis set up. The page alerts when warnings cannot go out, when warnings failed, and when the safety limit holds back members who wait.
+
+### Changed
+
+- **Email:** a mail server certificate that fails the check (expired, self-signed, or for another host) now counts as `refused`, not `temporary`, so a send is not tried again with the same certificate.
+- **Inactive members:** with warning emails on, the run plans the warnings and removes a member only after their last warning. With them off, removals work as before. A member with no warning yet gets 30 days first. While they are on, a new number of days without a play must be at least twice the largest number of days before removal. Turning the emails off lets the next run remove members who have no sent warning yet, so turn automatic removal off first to stop removals.
+
+### Fixed
+
+- **Grant access after an inactivity removal:** a member can get access back through Grant access or a new Stripe subscription. That member now gets the full inactivity threshold again from that day. A sign-in with access already did this. Before, the grant cleared the end of access but did not record the return. The next member activity run then counted the member as inactive at once and removed them again.
+- **Inactive members and a play in progress:** the daily last seen read now also reads the plays open in Tautulli at that moment. A member who is still watching, or left a play paused, counts as seen at the time of the read. Before, Tautulli counted a play only after it stopped, so a member who started a film late in the evening could lose access in the middle of it at the daily run. When Tautulli cannot list its open plays, the run stores the recorded plays but removes no one, and the run list on the Inactive members page says why.
+- **Logs:** a line logged by a queue job, or by a route with no signed-in user, keeps the `userId` that the code logs, so the warning email lines name the member.
+
+## [0.11.0] - 2026-11-04
+
+### Upgrade notes
+
+- Take a `pg_dump -Fc` before you start the new release.
+- **New migration:** `20270123110000_add_brand_appearance` adds `Config.loginSubtitle`, `Config.accentColor`, `Config.brandAssetVersions` and the `BrandAsset` table. The image runs it at start.
+- **Jellyfin removed (breaking):** Plex Manager is now Plex only. Keep the backup you take before the upgrade: the migration `20270123100000_remove_jellyfin` deletes data and cannot be undone. It deletes every Jellyfin invite and its usages, sets the joined-with service of each member who joined with Jellyfin to Plex when they also have a Plex account (else to none), and drops the `JellyfinServer` table, `User.jellyfinUserId`, `Invite.jellyfinLibraryIds` and `Subscription.jellyfinAccessStatus`. A member who has only a Jellyfin account keeps their row, Rewinds and history but can no longer sign in; remove them under **Admin > Members > Users** if they should go. The Jellyfin accounts and libraries on your Jellyfin server are not touched. The stored Jellyfin API key is dropped with its table but stays valid on the Jellyfin server: revoke it there, under **Dashboard > API Keys**.
+- **Before the upgrade, find Jellyfin-only subscribers:** a member with only a Jellyfin account and an active Stripe subscription stays billed but has no access after the upgrade. List them on the database as it is before the upgrade, then cancel or refund each in **Admin > Members > Users** or the Stripe dashboard: `SELECT u.id, u.name, s.status FROM "User" u JOIN "Subscription" s ON s."userId" = u.id WHERE u."jellyfinUserId" IS NOT NULL AND u."plexUserId" IS NULL AND s.status IN ('ACTIVE', 'PAST_DUE');`
+- **Variable no longer read:** `JELLYFIN_DEVICE_ID`. Remove it from `.env`.
+
+### Added
+
+- **Appearance settings:** Admin, Settings, System has an Appearance section for the server name, a login subtitle and an accent colour (`#RRGGBB`), which every button, link and focus ring takes in both themes, adjusted to stay readable. A Logos and images section uploads a wordmark, an icon, a favicon and a login background (PNG, JPEG, WebP or SVG by slot, up to 768 KB each), served from `/api/branding/<kind>/<version>`. The wordmark replaces the name in every shell, the icon replaces the monogram on the sign-in pass, the app icons and the link preview card, and the background fills the sign-in screen.
+- **Remove Sonarr or Radarr:** each Sonarr or Radarr row that is set up in **Admin > Settings** has a Remove button, behind a confirmation that says what stops working. Removal deletes every stored row of that service, including old ones that still hold API keys, and writes an audit event.
+
+### Changed
+
+- **Sonarr and Radarr descriptions:** the connection rows say what each service feeds. Sonarr feeds the assistant's show lookups, Rewind's returning shows and Discord media links. Radarr feeds the assistant's movie lookups and Discord media links.
+
+### Removed
+
+- **Jellyfin:** Jellyfin sign-in, Jellyfin invites, the Jellyfin connection in **Admin > Settings**, turning Jellyfin accounts on and off with a Stripe subscription, member removal disabling Jellyfin accounts, and the Jellyfin instructions in onboarding and the Discord bot.
+
+## [0.10.0] - 2026-11-03
+
+### Upgrade notes
+
+- Take a `pg_dump -Fc` before you start the new release.
+- **Inactive members:** the run can now remove members who are exempt from the subscription. If you turned on automatic removal, read the list under **Admin > Inactive members** before the next daily run. To keep a member, exclude them on their page.
+
+### Added
+
+- **Assistant skills:** add a GitHub repository of Agent Skills (`SKILL.md` folders) in Settings, Assistant sources, Skills. The admin assistant lists them and follows the one that matches a request. Pin a tag or commit. See `docs/assistant.md`.
+
+### Changed
+
+- **Admin navigation:** the sidebar has ten items and no group headings: Overview, Assistant, Members, Announcements, Rewind, Discord, AI, Automations, Audit log and Settings. Each feature's controls are a **Settings** tab on its own page (for example **Admin > Rewind > Settings**), and **Admin > Settings** keeps only Connections, Billing and System. URLs are unchanged, and old `/admin/settings#<section>` links open the section's new page. The command menu jumps to section tabs, and every section tab shows a loading skeleton.
+- **Database for assistant skills:** the database gets the `SkillSource` table. The next boot runs one automatic pass that re-encrypts the stored secrets, because a new secret column is added.
+- **Knowledge base reads:** when GitHub rate-limits a knowledge base or skill read, the app waits a minute before asking GitHub again, instead of retrying on every message. A knowledge base pinned to a commit is cached at that commit.
+- **Inactive members:** an exemption from the subscription no longer protects a member from the inactivity run, because it is about billing and not about use.
+
+## [0.9.0] - 2026-11-02
+
+### Upgrade notes
+
+- Take a `pg_dump -Fc` before you start the new release.
+- **AI activity:** Bookmarks to `/admin/llm-usage` need updating; the old path has no redirect.
+
+### Added
+
+- **Audit log:** **Admin > Audit log** lists every recorded event: who did it (a person or System), whom it was about, when, and a short summary. Filter by category, event, date range, person or member, and open an event to see its stored details. Support users can open the audit log too, but only admins see an event's stored details. Opening the audit log is itself recorded, at most once an hour for each viewer. A member's page has a new **Audit** tab with the events about or by that member.
+- **Last seen:** a daily job reads when each member last played something on Plex from Tautulli. The users list shows it in a new **Last seen** column, which you can sort and filter (for example "Not seen in 180 days"), and the member page shows it on the Overview tab. Last seen never moves back, so a Tautulli that loses history cannot make an active member look inactive.
+- **Inactive members:** **Admin > Inactive members** can remove Plex access from members who have not played anything for a number of days (180 by default). It is off until an admin turns it on. It never removes admins, the server owner, members with a role, exempt or paying members, or members that an admin excludes on their page. A scheduled run removes no one when more members qualify than its safety limit, or when Tautulli or Plex does not answer, or when Tautulli has recorded no play in 14 days. **Run now** asks you to confirm the number of members first. Each removal does the same as **Remove Plex access** and writes an audit row with the reason. See `docs/inactive-members.md`.
+- **Conversation judge:** a second model can review admin assistant conversations and record what the assistant got wrong: a wrong or unsupported fact, a wrong or missing tool, an unneeded refusal or a misread question. Admins start a review from a conversation's page, or turn on a nightly review of changed conversations (off by default). Each finding points at its message and can be marked fixed, won't fix or a false alarm. The judge has its own model and daily spend cap, and never reviews members' Discord chats. So the judge can check answers, the assistant now stores each answer's tool calls with the conversation, redacted and encrypted, and they go when the conversation does.
+- **MCP endpoint:** Plex Manager is now an MCP server at `/api/mcp`. Make a personal API token in Admin, Settings, API access, add it to Claude Code with the command shown, and Claude can run every admin action you can (make and send invites, look up members, change settings, retry jobs), with the same checks and audit entries as the admin UI. See `docs/mcp.md`.
+
+### Changed
+
+- **AI activity:** LLM usage is now AI activity, at `/admin/ai`.
+- **Database for last seen and the audit log:** the database gets each member's last seen date and exclusion flag, the inactivity settings and run history tables, and two new audit log indexes (by person, and by member over time), so the audit log pages stay fast.
+
+### Fixed
+
+- **Stopping after a Redis restart:** `docker stop` could take the whole grace period and exit with 1 when it came soon after Redis restarted, or while Redis was down. A queue worker waited on a Redis connection that was still reconnecting, and closing the Redis connection waited on commands queued for a Redis it could not reach. While a worker's Redis connections are not both connected, it now closes without waiting for its running jobs (BullMQ's stall check hands those to the next worker), and the Redis connection closes at once. When a stop does run out of time, the `Shutdown deadline passed` log line now names the tasks still running and their phase.
+
 ## [0.8.0] - 2026-10-29
 
 ### Upgrade notes
@@ -314,6 +440,12 @@ The Phase 0 safety fixes of the 2026 refresh (#321) and the 2026-07 Discord enha
 - No account linking by email; the Jellyfin sign-in toggle is enforced; share routes serve a share-safe projection; a failed Tautulli match no longer shows emails; a Redis-backed rate limiter keys on the trusted proxy hop; generation is single-flight and rate-limited; the poster proxy checks access; `plexAuthToken` no longer reaches the admin browser.
 - The Discord bot no longer uses the Message Content intent, keeps its token encrypted in the database, and scrubs personal fields before the LLM.
 
+[0.13.1]: https://github.com/mchestr/plex-manager/releases/tag/v0.13.1
+[0.13.0]: https://github.com/mchestr/plex-manager/releases/tag/v0.13.0
+[0.12.0]: https://github.com/mchestr/plex-manager/releases/tag/v0.12.0
+[0.11.0]: https://github.com/mchestr/plex-manager/releases/tag/v0.11.0
+[0.10.0]: https://github.com/mchestr/plex-manager/releases/tag/v0.10.0
+[0.9.0]: https://github.com/mchestr/plex-manager/releases/tag/v0.9.0
 [0.8.0]: https://github.com/mchestr/plex-manager/releases/tag/v0.8.0
 [0.7.0]: https://github.com/mchestr/plex-manager/releases/tag/v0.7.0
 [0.6.0]: https://github.com/mchestr/plex-manager/releases/tag/v0.6.0

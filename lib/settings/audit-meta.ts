@@ -9,19 +9,22 @@
  * | Settings section | Audit `details.section` |
  * |---|---|
  * | Plex, Tautulli, Overseerr | `plex`, `tautulli`, `overseerr` |
- * | AI provider | `llm`, `llm.chat`, `llm.wrapped`, `llm.caps` |
+ * | AI provider | `llm`, `llm.chat`, `llm.wrapped`, `llm.judge`, `llm.caps` |
+ * | Conversation review | `judge` |
  * | Discord | `discord` (`DISCORD_INTEGRATION_CONFIG_CHANGED`) |
  * | Stripe billing | `stripe`, `stripe.enabled` |
  * | Rewind | `rewind` |
  * | Channel stats, Request limits | `discord.stats`, `request-tiers` |
- * | Sonarr, Radarr, Jellyfin | `sonarr`, `radarr`, `jellyfin`, `jellyfin.login` |
+ * | Sonarr, Radarr | `sonarr`, `radarr` |
  * | Time zone | `appearance`, `timezone` (`SERVER_TIMEZONE_CHANGED`) |
+ * | Appearance | `branding`, `branding.assets` |
  *
  * Watchlist sync's settings card, on its own page (`/admin/watchlist`), reads
  * `watchlist` the same way through `getWatchlistLastSaved()`.
  *
  * The lookups go out as one batched transaction, then one read of the actors'
- * names. Details are never returned, only the time and the name.
+ * names. Details are never returned, only the time, the name and the audit
+ * event's id, which links the save to its event on the audit log.
  *
  * @module lib/settings/audit-meta
  */
@@ -35,14 +38,16 @@ const SECTIONS = {
   plex: ["plex"],
   tautulli: ["tautulli"],
   overseerr: ["overseerr"],
-  ai: ["llm", "llm.chat", "llm.wrapped", "llm.caps"],
+  ai: ["llm", "llm.chat", "llm.wrapped", "llm.judge", "llm.caps"],
+  judge: ["judge"],
   discord: ["discord"],
   stripe: ["stripe", "stripe.enabled"],
   channelStats: ["discord.stats"],
   requestTiers: ["request-tiers"],
   rewind: ["rewind"],
-  other: ["sonarr", "radarr", "jellyfin", "jellyfin.login"],
+  other: ["sonarr", "radarr"],
   timeZone: ["appearance", "timezone"],
+  branding: ["branding", "branding.assets"],
 } as const satisfies Record<string, readonly string[]>
 
 type SettingsAuditSection = keyof typeof SECTIONS
@@ -51,6 +56,8 @@ type SettingsAuditSection = keyof typeof SECTIONS
 export interface LastSaved {
   at: Date
   by: string
+  /** The audit event that recorded the save, for `/admin/audit/<eventId>`. */
+  eventId: string
 }
 
 export type SettingsAuditMeta = Record<SettingsAuditSection, LastSaved | null>
@@ -68,7 +75,7 @@ async function newestSaves(groups: readonly (readonly string[])[]): Promise<(Las
           OR: sections.map((section) => ({ details: { path: ["section"], equals: section } })),
         },
         orderBy: { createdAt: "desc" },
-        select: { actorUserId: true, createdAt: true },
+        select: { id: true, actorUserId: true, createdAt: true },
       })
     )
   )
@@ -79,7 +86,7 @@ async function newestSaves(groups: readonly (readonly string[])[]): Promise<(Las
     : []
   const nameOf = new Map(actors.map((actor) => [actor.id, actor.name || actor.email || "an admin"]))
 
-  return rows.map((row) => (row ? { at: row.createdAt, by: nameOf.get(row.actorUserId) ?? "an admin" } : null))
+  return rows.map((row) => (row ? { at: row.createdAt, by: nameOf.get(row.actorUserId) ?? "an admin", eventId: row.id } : null))
 }
 
 /** The newest save of every settings section, or null for a section never saved. */

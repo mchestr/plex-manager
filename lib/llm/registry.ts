@@ -7,12 +7,13 @@ import { createOpenAICompatible } from "@ai-sdk/openai-compatible"
 import type { LanguageModel } from "ai"
 
 import type { LLMProvider } from "@/lib/generated/prisma/client"
+import { chatGPTModel } from "@/lib/llm/chatgpt/model"
 import { lookupModel, type ModelInfo } from "@/lib/llm/models"
 import { isLLMProviderId } from "@/lib/llm/provider-presets"
 import { prisma } from "@/lib/prisma"
 import { frozenModelFor, REWIND_LOCK, type FrozenRewindModel } from "@/lib/wrapped/freeze/lock"
 
-export type LLMPurpose = "wrapped" | "chat"
+export type LLMPurpose = "wrapped" | "chat" | "judge"
 
 /** A provider row that cannot build a model, e.g. an OpenAI-compatible row with no base URL. */
 export class LLMConfigError extends Error {
@@ -32,6 +33,8 @@ type ModelFactory = (modelId: string) => LanguageModel
 
 function createFactory(row: LLMProvider): ModelFactory {
   switch (row.provider) {
+    case "chatgpt":
+      return chatGPTModel
     case "openai":
       // The OpenAI provider builds Responses API models by default
       return createOpenAI({ apiKey: row.apiKey })

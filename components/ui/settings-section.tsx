@@ -11,6 +11,7 @@ import { SettingsFormFooter, type TestResult } from "@/components/ui/settings-fo
 import { StatusBadge } from "@/components/ui/status-badge"
 import { Time } from "@/components/ui/time"
 import type { SettingsFormState } from "@/hooks/admin/use-settings-form"
+import { useLeaveGuard } from "@/hooks/use-leave-guard"
 import { resolveStatus, type ConnectionStatus } from "@/lib/ui/status"
 import { cn } from "@/lib/utils"
 
@@ -56,6 +57,11 @@ interface SettingsSectionProps {
   status?: ConnectionStatus
   /** When `status` was checked: "Checked 4 minutes ago". */
   checkedAt?: string | Date | null
+  /**
+   * A state that `status` has no word for, in the header beside Edit, in
+   * view mode only: "On" with "Read at 3:07 AM today", or "12 on".
+   */
+  badge?: ReactNode
   /** "Last saved ... by ..." from the audit log. */
   footerMeta?: ReactNode
   /** Tests the saved values in view mode and the typed ones while editing. */
@@ -101,6 +107,10 @@ interface SettingsSectionProps {
  * stays open on the first invalid field. Cancel and Escape close, asking
  * first when there are unsaved changes. The page opens one section at a
  * time, and a dirty one stays open, reporting itself to the section nav.
+ * A section on a page of its own (a feature's settings tab) has no nav to
+ * report to, so while it has unsaved changes it asks the browser to confirm
+ * before the tab closes or reloads; on the settings page the layout owns
+ * that one prompt.
  *
  * `form.blockedReason` disables Test and Save and says why; a submit that
  * gets past it still reaches the server, which refuses on the same rule
@@ -112,6 +122,7 @@ export function SettingsSection({
   description,
   status,
   checkedAt,
+  badge,
   footerMeta,
   onTest,
   form,
@@ -147,6 +158,10 @@ export function SettingsSection({
     reportDirty?.(id, dirty)
   }, [reportDirty, id, dirty])
   useEffect(() => () => reportDirty?.(id, false), [reportDirty, id])
+
+  // Stand-alone, with no page to report to, the section is its own backstop for the browser's leave prompt;
+  // under the settings page the layout owns that one prompt.
+  useLeaveGuard(dirty && !reportDirty)
 
   /** Focus may move here only while the admin is still in this section (or nowhere), never out of another one. */
   const focusIsHere = () => {
@@ -274,9 +289,14 @@ export function SettingsSection({
             {title}
           </CardTitle>
           {description && <CardDescription>{description}</CardDescription>}
-          {(status || form) && (
+          {(status || form || badge) && (
             <CardAction className="flex items-start gap-3 max-sm:col-start-1 max-sm:row-span-1 max-sm:row-start-auto max-sm:justify-self-start">
               {status && <SectionStatus id={id} status={status} checkedAt={checkedAt} />}
+              {badge && !editing && (
+                <span className="flex flex-col items-start gap-0.5 sm:items-end" data-testid={`settings-${id}-badge`}>
+                  {badge}
+                </span>
+              )}
               {form &&
                 (editing ? (
                   <Badge variant="info" data-testid={`settings-${id}-editing`}>

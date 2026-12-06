@@ -17,13 +17,13 @@ const MEMBER_SELECT = {
   plexUserId: true,
   isAdmin: true,
   role: true,
-  isExempt: true,
   inactivityExcluded: true,
   createdAt: true,
   lastSeenAt: true,
   lastSeenReadAt: true,
   accessEndedAt: true,
   accessRestoredAt: true,
+  timezone: true,
   subscription: { select: { status: true } },
 } as const satisfies Prisma.UserSelect
 

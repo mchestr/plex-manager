@@ -17,8 +17,8 @@ module.exports = () => ({
   typedRoutes: true,
   output: 'standalone',
   poweredByHeader: false,
-  // Stops `next dev` from writing AGENTS.md into the repo; CLAUDE.md already
-  // holds the agent guidance.
+  // Stops `next dev` from overwriting AGENTS.md, which holds the agent
+  // guidance (CLAUDE.md is a symlink to it).
   agentRules: false,
   serverExternalPackages: ['discord.js', '@discordjs/ws', 'zlib-sync', 'bufferutil', 'utf-8-validate', 'subset-font'],
   // The optimizer would fetch and decode any URL an anonymous caller passes to
@@ -74,6 +74,17 @@ module.exports = () => ({
           { key: 'Referrer-Policy', value: 'no-referrer' },
         ],
       },
+      // The unsubscribe page and the one-click POST: their URL holds the
+      // member's token, so it never leaves in a Referer, no cache keeps the
+      // answer and no search engine lists the page.
+      ...['/email/unsubscribe', '/api/email/unsubscribe'].map((source) => ({
+        source,
+        headers: [
+          { key: 'Cache-Control', value: 'no-store' },
+          { key: 'Referrer-Policy', value: 'no-referrer' },
+          { key: 'X-Robots-Tag', value: 'noindex, nofollow' },
+        ],
+      })),
     ]
   },
 })

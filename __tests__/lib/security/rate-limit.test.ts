@@ -87,7 +87,7 @@ describe("rate-limit", () => {
   })
 
   describe("LIMITS", () => {
-    it("keeps the existing limits and adds the sign-in, invite, PIN, LLM, Discord, watchlist, Rewind card, generation and LLM limits", async () => {
+    it("keeps the existing limits and adds the sign-in, invite, PIN, LLM, Discord, watchlist, Rewind card, generation, LLM and media cleanup limits", async () => {
       const { LIMITS } = await import("@/lib/security/rate-limit-config")
 
       expect(LIMITS).toEqual({
@@ -103,16 +103,17 @@ describe("rate-limit", () => {
         'affiliate:apply': { points: 5, duration: 3600 },
         'affiliate:invite': { points: 20, duration: 3600 },
         'admin:remove-member': { points: 10, duration: 3600 },
+        'admin:cleanup-preview': { points: 120, duration: 60 },
+        'admin:cleanup': { points: 60, duration: 600 },
+        'cleanup:keep': { points: 30, duration: 3600 },
         'account:data': { points: 60, duration: 3600 },
         checkout: { points: 10, duration: 60 },
         portal: { points: 10, duration: 60 },
         "discord-link": { points: 5, duration: 300 },
         'setup:claim': { points: 5, duration: 60 },
         "auth:plex": { points: 20, duration: 900 },
-        "auth:jellyfin:ip": { points: 10, duration: 900 },
-        "auth:jellyfin:user": { points: 5, duration: 900 },
         "invite:validate": { points: 20, duration: 900 },
-        "invite:redeem": { points: 10, duration: 900 },
+        "email:unsubscribe": { points: 20, duration: 900 },
         "plex:pin:create": { points: 30, duration: 600 },
         "plex:pin:poll": { points: 300, duration: 600 },
         "setup:plex:choose": { points: 10, duration: 600 },
@@ -120,6 +121,10 @@ describe("rate-limit", () => {
         "llm:assistant:admin": { points: 60, duration: 3600 },
         "llm:assistant:support": { points: 30, duration: 3600 },
         "assistant:history": { points: 60, duration: 3600 },
+        "judge-review": { points: 10, duration: 3600 },
+        mcp: { points: 120, duration: 60 },
+        "mcp:ip": { points: 600, duration: 60 },
+        "admin:api-tokens": { points: 10, duration: 3600 },
         "llm:discord:dm": { points: 20, duration: 3600 },
         "llm:discord:dm:day": { points: 100, duration: 86400 },
         "discord:mystats": { points: 5, duration: 3600 },
@@ -184,10 +189,10 @@ describe("rate-limit", () => {
     it("keeps subjects apart within one limit", async () => {
       const mod = await loadRateLimit()
 
-      await consumeTimes(mod, "auth:jellyfin:user", "alice", 5)
+      await consumeTimes(mod, "discord-link", "alice", 5)
 
-      expect(await mod.consume("auth:jellyfin:user", "alice")).toMatchObject({ ok: false })
-      expect(await mod.consume("auth:jellyfin:user", "bob")).toEqual({ ok: true })
+      expect(await mod.consume("discord-link", "alice")).toMatchObject({ ok: false })
+      expect(await mod.consume("discord-link", "bob")).toEqual({ ok: true })
     })
 
     it("reports whole seconds until the window frees up", async () => {

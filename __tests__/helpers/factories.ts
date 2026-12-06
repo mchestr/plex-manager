@@ -5,7 +5,7 @@
  */
 import type { EraseReport } from '@/lib/members/erase'
 import type { InventoryCounts } from '@/lib/members/erase-inventory'
-import { Prisma, type AffiliateApplication, type Config, type InactivityRun, type InactivitySettings, type Invite, type JellyfinServer, type LLMUsage, type PlexServer, type PlexWrapped, type RewindShare, type Setup, type User } from '@/lib/generated/prisma/client'
+import { Prisma, type AffiliateApplication, type Config, type ConversationFinding, type ConversationReview, type InactivityRun, type InactivitySettings, type Invite, type LLMUsage, type PlexServer, type PlexWrapped, type RewindShare, type Setup, type SkillSource, type User } from '@/lib/generated/prisma/client'
 
 // A fresh Date per row, so a test that mutates one cannot leak into another.
 const fixedDate = () => new Date('2026-01-01T00:00:00.000Z')
@@ -19,11 +19,10 @@ export function buildUser(overrides: Partial<User> = {}): User {
     image: null,
     plexUserId: 'plex-1',
     plexAuthToken: null,
-    jellyfinUserId: null,
     primaryAuthService: 'plex',
     isAdmin: false,
     role: null,
-    onboardingStatus: { plex: false, jellyfin: false },
+    onboardingStatus: { plex: false },
     isExempt: false,
     exemptNote: null,
     timezone: null,
@@ -39,6 +38,7 @@ export function buildUser(overrides: Partial<User> = {}): User {
     lastSeenAt: null,
     lastSeenReadAt: null,
     inactivityExcluded: false,
+    inactivityEmailsOff: false,
     createdAt: fixedDate(),
     updatedAt: fixedDate(),
     ...overrides,
@@ -82,7 +82,6 @@ export function buildInvite(overrides: Partial<Invite> = {}): Invite {
     createdBy: null,
     librarySectionIds: null,
     allowDownloads: false,
-    jellyfinLibraryIds: null,
     kind: 'ADMIN',
     affiliateUserId: null,
     label: null,
@@ -98,6 +97,7 @@ export function buildLLMUsage(overrides: Partial<LLMUsage> = {}): LLMUsage {
     id: 'llm-usage-1',
     wrappedId: null,
     chatConversationId: null,
+    conversationReviewId: null,
     userId: 'user-1',
     provider: 'openai',
     model: 'gpt-4',
@@ -138,6 +138,9 @@ export function buildConfig(overrides: Partial<Config> = {}): Config {
     timezone: null,
     locale: 'en-US',
     serverName: null,
+    loginSubtitle: null,
+    accentColor: null,
+    brandAssetVersions: null,
     rewindSeasonOpens: '12-01',
     rewindSeasonCloses: '01-31',
     rewindEnabled: false,
@@ -158,6 +161,10 @@ export function buildConfig(overrides: Partial<Config> = {}): Config {
     llmDailyCapPerUserUsd: 0.5,
     llmDailyCapAdminUsd: 5,
     llmDailyCapServerUsd: 5,
+    judgeNightlyEnabled: false,
+    judgeSampleRate: 100,
+    judgeMinTurns: 2,
+    llmDailyCapJudgeUsd: 1,
     lastRetentionRunAt: null,
     lastRetentionSummary: null,
     discordStatsEnabled: false,
@@ -181,6 +188,70 @@ export function buildConfig(overrides: Partial<Config> = {}): Config {
   }
 }
 
+/** An active skill source on `octo/skills` at `main`, with the schema defaults. */
+export function buildSkillSource(overrides: Partial<SkillSource> = {}): SkillSource {
+  return {
+    id: 'skill-source-1',
+    name: 'Ops',
+    repo: 'octo/skills',
+    ref: 'main',
+    path: '',
+    token: null,
+    isActive: true,
+    createdAt: fixedDate(),
+    updatedAt: fixedDate(),
+    ...overrides,
+  }
+}
+
+/** A queued manual judge review of `conversation-1`, with the schema defaults. */
+export function buildConversationReview(overrides: Partial<ConversationReview> = {}): ConversationReview {
+  return {
+    id: 'review-1',
+    conversationId: 'conversation-1',
+    status: 'queued',
+    trigger: 'manual',
+    requestedById: 'user-1',
+    model: null,
+    promptVersion: null,
+    reviewedThrough: null,
+    summary: null,
+    errorCode: null,
+    startedAt: null,
+    runToken: 0,
+    createdAt: fixedDate(),
+    completedAt: null,
+    ...overrides,
+  }
+}
+
+/** An open finding from `review-1` on message `message-1`, with the schema defaults. */
+export function buildConversationFinding(overrides: Partial<ConversationFinding> = {}): ConversationFinding {
+  return {
+    id: 'finding-1',
+    reviewId: 'review-1',
+    conversationId: 'conversation-1',
+    messageId: 'message-1',
+    type: 'wrong_fact',
+    severity: 'medium',
+    claim: 'The answer says the server has 12 libraries.',
+    evidence: 'get_libraries returned 9 libraries.',
+    suggestion: 'Count the libraries the tool returned.',
+    tool: 'get_libraries',
+    evidenceSource: 'tool_result',
+    evidenceCheck: 'unverified',
+    fingerprint: 'f'.repeat(64),
+    seenCount: 1,
+    lastSeenAt: fixedDate(),
+    status: 'open',
+    note: null,
+    triagedById: null,
+    triagedAt: null,
+    createdAt: fixedDate(),
+    ...overrides,
+  }
+}
+
 export function buildPlexServer(overrides: Partial<PlexServer> = {}): PlexServer {
   return {
     id: 'plex-server-1',
@@ -191,22 +262,6 @@ export function buildPlexServer(overrides: Partial<PlexServer> = {}): PlexServer
     adminPlexUserId: null,
     machineIdentifier: null,
     isActive: true,
-    createdAt: fixedDate(),
-    updatedAt: fixedDate(),
-    ...overrides,
-  }
-}
-
-export function buildJellyfinServer(overrides: Partial<JellyfinServer> = {}): JellyfinServer {
-  return {
-    id: 'jellyfin-server-1',
-    name: 'Test Jellyfin',
-    url: 'http://jellyfin.example.com:8096',
-    publicUrl: null,
-    apiKey: 'jellyfin-api-key',
-    adminUserId: null,
-    isActive: true,
-    enabledForLogin: true,
     createdAt: fixedDate(),
     updatedAt: fixedDate(),
     ...overrides,
@@ -278,6 +333,8 @@ export function buildInactivitySettings(overrides: Partial<InactivitySettings> =
     enabled: false,
     thresholdDays: 180,
     runStartedAt: null,
+    warningsEnabled: false,
+    warningDays: [30, 7, 1],
     updatedAt: fixedDate(),
     updatedBy: null,
     ...overrides,
@@ -299,6 +356,8 @@ export function buildInactivityRun(overrides: Partial<InactivityRun> = {}): Inac
     blocked: null,
     error: null,
     entries: [],
+    warned: 0,
+    newestPlayAt: null,
     ...overrides,
   }
 }
