@@ -84,7 +84,8 @@ You can also connect these services:
 - Sonarr and Radarr, for the admin assistant. Rewind also shows the next
   seasons from the Sonarr calendar.
 - An AI provider (OpenAI, Anthropic, Google, or a server with an
-  OpenAI-compatible API), for the Rewind text and the assistants.
+  OpenAI-compatible API), for the Rewind text and the assistants. An admin can also
+  [connect a ChatGPT plan](docs/assistant.md#use-a-chatgpt-plan) in AI settings.
 - A Discord bot, for linked roles and slash commands.
 - A Stripe account, for Stripe subscriptions.
 

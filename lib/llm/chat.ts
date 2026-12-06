@@ -110,11 +110,13 @@ export type ChatWithToolsResult =
  *
  * @internal
  */
-export function toToolSet(tools: ChatTool[]): ToolSet {
+export function toToolSet(tools: ChatTool[], plan = false): ToolSet {
   return Object.fromEntries(
     tools.map(({ function: fn }) => [
       fn.name,
-      tool({ description: fn.description, inputSchema: jsonSchema(fn.parameters as JSONSchema7) }),
+      tool({ description: fn.description, inputSchema: jsonSchema(fn.parameters as JSONSchema7),
+        ...(plan && { providerOptions: { openai: { namespace: { name: "plex_manager", description: "Plex Manager tools" } } } }),
+      }),
     ])
   )
 }
@@ -161,8 +163,8 @@ export async function chatWithTools(input: ChatWithToolsInput): Promise<ChatWith
       model: resolved.model,
       instructions: input.system,
       messages: input.messages,
-      tools: toToolSet(input.tools),
-      maxOutputTokens: capTokens(row.maxTokens, input.maxOutputTokens),
+      tools: toToolSet(input.tools, info.provider === "chatgpt"),
+      maxOutputTokens: info.provider === "chatgpt" ? undefined : capTokens(row.maxTokens, input.maxOutputTokens),
       ...(info.capabilities.samplingParams && row.temperature !== null && { temperature: row.temperature }),
       providerOptions: providerOptionsFor(resolved, rowEffort(row), undefined),
       abortSignal: input.signal,

@@ -49,7 +49,7 @@ function initialState(stored: StoredLLMProvider | null): LLMFormState {
     apiKey: "",
     baseUrl: stored?.baseUrl ?? "",
     model,
-    custom: Boolean(model) && !known,
+    custom: provider !== "chatgpt" && Boolean(model) && !known,
     effort: stored?.effort ?? "",
     temperature: stored?.temperature?.toString() ?? "",
     maxTokens: stored?.maxTokens?.toString() ?? "",
@@ -62,7 +62,7 @@ const optionalNumber = (value: string) => (value.trim() && Number.isFinite(Numbe
 /** What both actions take from the form: a blank key keeps the stored one where the action allows it. */
 const connection = (state: LLMFormState) => ({
   provider: state.provider,
-  apiKey: state.apiKey.trim() || undefined,
+  apiKey: state.provider === "chatgpt" ? undefined : state.apiKey.trim() || undefined,
   baseUrl: state.provider === "openai-compatible" ? state.baseUrl : undefined,
 })
 
@@ -98,7 +98,7 @@ export function useLLMProviderForm(stored: StoredLLMProvider | null, purpose: LL
       customModel: form.custom,
       effort: levels && form.effort ? (form.effort as EffortLevel) : undefined,
       temperature: info?.capabilities.samplingParams ? optionalNumber(form.temperature) : undefined,
-      maxTokens: optionalNumber(form.maxTokens),
+      maxTokens: form.provider === "chatgpt" ? undefined : optionalNumber(form.maxTokens),
     })
     if (!result.success) {
       const field = (["apiKey", "baseUrl", "model"] as const).find((key) => result.fieldErrors?.[key]?.[0])
@@ -122,7 +122,7 @@ export function useLLMProviderForm(stored: StoredLLMProvider | null, purpose: LL
   const currentOrigin = safeOrigin(llmKeyDestination(form.provider, form.baseUrl))
   const sameProvider = stored?.provider === form.provider
   const keyReusable = sameProvider && Boolean(stored?.secret) && !needsSecretReentry(stored?.secret, currentOrigin, "")
-  const keyOptional = form.provider === "openai-compatible" || keyReusable
+  const keyOptional = form.provider === "chatgpt" || form.provider === "openai-compatible" || keyReusable
   // The saved key as SecretInput shows it: "Saved", or "re-enter" for a new
   // address. A local server needs no key, so there it simply reads as unset.
   const savedKey = !keyReusable && form.provider === "openai-compatible" ? null : (stored?.secret ?? null)
@@ -139,6 +139,7 @@ export function useLLMProviderForm(stored: StoredLLMProvider | null, purpose: LL
     setLiveModels(null)
     update({
       provider: value,
+      apiKey: "",
       model: "",
       custom: false,
       effort: "",
@@ -168,7 +169,7 @@ export function useLLMProviderForm(stored: StoredLLMProvider | null, purpose: LL
       const result = await listLLMModels({ purpose, ...connection(form) })
       setLiveModels(result.success ? result.data.models : null)
       if (!result.success) return { ok: false, message: result.error }
-      const listed = !form.model || form.custom || result.data.models.includes(form.model)
+      const listed = !form.model || (form.custom && form.provider !== "chatgpt") || result.data.models.includes(form.model)
       return listed
         ? { ok: true, message: `Connected: ${result.data.models.length} models available` }
         : { ok: false, message: `Connected, but the provider does not list ${form.model}` }
