@@ -1,6 +1,7 @@
 "use client"
 
-import { type ColumnDef, flexRender, getCoreRowModel, type RowSelectionState, useReactTable } from "@tanstack/react-table"
+import { features, type ColumnDef } from "@/components/ui/data-table/features"
+import { flexRender, type RowSelectionState, useTable } from "@tanstack/react-table"
 import { useMemo } from "react"
 
 import { sizeText } from "@/components/admin/cleanup/preview/sizes"
@@ -117,7 +118,7 @@ const HEAD_CLASS: Record<string, string> = {
 /**
  * The rows of a deletion batch (UX 4.7.1): a semantic `table` that looks
  * like `DataTable`, as the Results table does, with `selectionColumn()` on
- * `useReactTable`. It is not a `DataTable`, which writes `?page=` for the
+ * `useTable`. It is not a `DataTable`, which writes `?page=` for the
  * list below and puts its base id on its root (ux-a11y-r3-5). The
  * selection is the card's set of unticked keys: a page select-all at the
  * limit unticks none of its rows. "Show all {N}" shows the page of 50, and
@@ -131,12 +132,11 @@ export function BatchTable({ batch, base, selection, onLimit, onWhy, expanded, o
   // Stable cells: a cell made per render would remount, and its "Why" button would lose focus
   const columnDefs = useMemo(() => columns(batch.level, base, f, onWhy), [batch.level, base, f, onWhy])
   const rowSelection: RowSelectionState = Object.fromEntries(rows.filter((row) => selection.isTicked(row.itemKey)).map((row) => [row.itemKey, true]))
-  // eslint-disable-next-line react-hooks/incompatible-library -- TanStack Table returns new functions each render, so React Compiler leaves this component alone, as the table needs
-  const table = useReactTable({
+  const table = useTable({
     data: rows,
     columns: columnDefs,
     getRowId: (row) => row.itemKey,
-    getCoreRowModel: getCoreRowModel(),
+    features,
     autoResetAll: false,
     enableRowSelection: true,
     state: { rowSelection },

@@ -65,6 +65,7 @@ const customJestConfig = {
 // The second group is react-markdown's and remark-gfm's tree of ES-module packages, written
 // as regex alternatives so a new micromark or unist helper is covered too.
 const ESM_ONLY_PACKAGES = [
+  '@tanstack/react-table', '@tanstack/table-core', '@tanstack/react-store', '@tanstack/store',
   'ai', '@ai-sdk', '@standard-schema', '@workflow/serde', 'eventsource-parser',
   'react-markdown', 'remark-[^/]+', 'micromark[^/]*', 'mdast-util-[^/]+', 'hast-util-[^/]+', 'unist-util-[^/]+',
   'vfile[^/]*', 'unified', 'bail', 'trough', 'devlop', 'zwitch', 'ccount', 'character-[^/]+',

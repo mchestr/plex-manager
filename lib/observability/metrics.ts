@@ -24,7 +24,7 @@
 
 import "server-only"
 
-import { monitorEventLoopDelay, type IntervalHistogram } from "node:perf_hooks"
+import { monitorEventLoopDelay } from "node:perf_hooks"
 
 import { getEnv } from "@/lib/env"
 import { ConversationReviewStatus, EvidenceCheck, FindingType } from "@/lib/generated/prisma/client"
@@ -144,7 +144,7 @@ async function spendSamples(): Promise<Sample[]> {
   return samples
 }
 
-let loopDelay: IntervalHistogram | null = null
+let loopDelay: ReturnType<typeof monitorEventLoopDelay> | null = null
 
 /** The p99 event-loop delay since the last scrape, in seconds; the histogram starts on the first scrape. */
 function eventLoopDelayP99(): number {

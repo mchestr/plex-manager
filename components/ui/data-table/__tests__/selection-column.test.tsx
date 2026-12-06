@@ -1,4 +1,5 @@
-import { type ColumnDef, flexRender, getCoreRowModel, type RowSelectionState, type Updater, useReactTable } from "@tanstack/react-table"
+import { features, type ColumnDef } from "@/components/ui/data-table/features"
+import { flexRender, type RowSelectionState, type Updater, useTable } from "@tanstack/react-table"
 import { render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { axe, toHaveNoViolations } from "jest-axe"
@@ -22,7 +23,7 @@ const titles: Title[] = [
 
 const titleColumn: ColumnDef<Title> = { id: "title", header: "Title", accessorKey: "title" }
 
-/** A table on `useReactTable`, as the batch card builds one: the caller owns the selection and may refuse a change. */
+/** A table on `useTable`, as the batch card builds one: the caller owns the selection and may refuse a change. */
 function BatchTable({
   initial = {},
   refuse = false,
@@ -37,11 +38,11 @@ function BatchTable({
   onChange?: (next: RowSelectionState) => void
 }) {
   const [rowSelection, setRowSelection] = useState<RowSelectionState>(initial)
-  const table = useReactTable({
+  const table = useTable({
     data: titles,
     columns: [selectionColumn<Title>((row) => row.title, { testId, selectAllLabel }), titleColumn],
     getRowId: (row) => row.key,
-    getCoreRowModel: getCoreRowModel(),
+    features,
     enableRowSelection: (row) => !row.original.locked,
     state: { rowSelection },
     onRowSelectionChange: (updater: Updater<RowSelectionState>) => {
@@ -173,7 +174,7 @@ describe("selectionColumn", () => {
 })
 
 describe("selectionOptions", () => {
-  const getRowLabel = (id: string) => id
+  const getRowLabel = (row: Title) => row.title
 
   it("adds nothing for a table without a selection", () => {
     expect(selectionOptions(undefined)).toEqual({})
@@ -190,7 +191,7 @@ describe("selectionOptions", () => {
     const options = selectionOptions({ selected: ["a"], onSelectedChange, getRowLabel })
     options.onRowSelectionChange?.((old) => ({ ...old, b: true }))
     expect(onSelectedChange).toHaveBeenLastCalledWith(["a", "b"])
-    options.onRowSelectionChange?.({ c: true, d: false })
+    options.onRowSelectionChange?.({ c: true })
     expect(onSelectedChange).toHaveBeenLastCalledWith(["c"])
   })
 })

@@ -65,7 +65,7 @@
     "@prisma/client": "^7.10.1",
     "@tanstack/react-query": "^5.101.2",
     "@tanstack/react-table": "9.3.1",
-    "ai": "7.0.159",
+    "ai": "7.0.189",
     "bullmq": "^6.3.16",
     "class-variance-authority": "0.7.1",
     "clsx": "^2.1.1",

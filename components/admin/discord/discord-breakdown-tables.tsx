@@ -1,6 +1,6 @@
 "use client"
 
-import type { ColumnDef } from "@tanstack/react-table"
+import type { ColumnDef } from "@/components/ui/data-table/features"
 
 import { DataTable } from "@/components/ui/data-table/data-table"
 import { EmptyState } from "@/components/ui/empty-state"

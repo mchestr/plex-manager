@@ -1,6 +1,6 @@
 "use client"
 
-import type { ColumnDef } from "@tanstack/react-table"
+import type { ColumnDef } from "@/components/ui/data-table/features"
 import { Eye, FlaskConical, RefreshCw, SearchX, Undo2, Users } from "lucide-react"
 import { useState } from "react"
 
