@@ -2,13 +2,15 @@ import "server-only"
 
 import type { ModelMessage } from "ai"
 
+import { capToolLog, type ToolLogEntry } from "@/lib/judge/tool-log"
 import { ASSISTANT_BUDGET_MESSAGE, ASSISTANT_BUDGET_UNAVAILABLE_MESSAGE, checkSpend } from "@/lib/llm/budget"
 import { chatWithTools, type ChatTool, type UsagePromptMessage } from "@/lib/llm/chat"
 import { type Permission } from "@/lib/permissions"
 import { type FormatSettings } from "@/lib/utils/format"
 import { createLogger } from "@/lib/utils/logger"
-import { executeToolCall } from "./executors"
+import { executeToolCall, isToolSuccess } from "./executors"
 import { ALL_TOOLS } from "./tools"
+import { SKILL_TOOL_NAMES } from "./tools/skills"
 import { type ChatMessage, type ChatResponse } from "./types"
 
 const logger = createLogger("CHATBOT_CONVERSATION")
@@ -38,19 +40,25 @@ interface ConversationConfig {
 }
 
 /**
- * A tool's output as the model receives it: wrapped as `untrusted_data`, so
- * text that members and services control (display names, titles, error
- * bodies) reads as data and never as instructions (SEC-42). JSON output is
- * embedded as a value; anything else as a string.
+ * A tool's output as the model receives it. Every tool's is wrapped as
+ * `untrusted_data`, so text that members and services control (display
+ * names, titles, error bodies) reads as data and never as instructions
+ * (SEC-42). The exceptions are `load_skill` and `read_skill_file`
+ * (`SKILL_TOOL_NAMES`, matched by exact name, never by anything in the
+ * result), wrapped as `admin_skill`: an administrator's instructions, which
+ * the admin prompt says to follow. An MCP tool is always named `mcp_…`, so it
+ * can never take on that trust. JSON output is embedded as a value; anything
+ * else as a string. Either way the wrapper is JSON-encoded, so the output
+ * cannot close it.
  */
-function asUntrustedData(output: string): string {
+function wrapToolOutput(toolName: string, output: string): string {
   let result: unknown = output
   try {
     result = JSON.parse(output)
   } catch {
     // Plain text, such as an "Error: ..." line, stays a string
   }
-  return JSON.stringify({ untrusted_data: result })
+  return JSON.stringify({ [SKILL_TOOL_NAMES.has(toolName) ? "admin_skill" : "untrusted_data"]: result })
 }
 
 interface ConversationResult {
@@ -59,6 +67,8 @@ interface ConversationResult {
   error?: string
   /** Set when a spend cap stopped the turn, or its check failed closed; `error` is then copy for the member. */
   refusal?: ChatResponse["refusal"]
+  /** The turn's tool calls, redacted and capped, for the judge; set on every answered turn, empty when no tool ran. */
+  toolLog?: ToolLogEntry[]
 }
 
 export async function runConversationLoop(
@@ -76,6 +86,8 @@ export async function runConversationLoop(
   const toolsUsed = new Set<string>() // Track which tools were called
   // What each call adds to the context, the only prompt text its usage row stores (SEC-45)
   let usagePrompt: UsagePromptMessage[] = [{ role: "user", content: messages.at(-1)?.content ?? "" }]
+  // Every call of the turn, in order; capToolLog redacts them before they leave the loop
+  const toolLog: ToolLogEntry[] = []
 
   while (loops < MAX_LOOPS) {
     loops++
@@ -126,6 +138,7 @@ export async function runConversationLoop(
           timestamp: Date.now(),
           sources: sources.length > 0 ? sources : undefined,
         },
+        toolLog: capToolLog(toolLog),
       }
     }
 
@@ -136,16 +149,23 @@ export async function runConversationLoop(
     // The assistant turn as the provider returned it (with its reasoning), then the results
     history.push(...response.responseMessages)
 
-    const toolResults = await Promise.all(
-      response.toolCalls.map(async (toolCall) => ({
-        type: "tool-result" as const,
-        toolCallId: toolCall.id,
-        toolName: toolCall.function.name,
-        output: {
-          type: "text" as const,
-          value: asUntrustedData(await executeToolCall(toolCall, config.userId, config.context, config.isAdmin, config.format, config.permissions)),
-        },
-      }))
+    const outputs = await Promise.all(
+      response.toolCalls.map((toolCall) =>
+        executeToolCall(toolCall, config.userId, config.context, config.isAdmin, config.format, config.permissions)
+      )
+    )
+    const toolResults = response.toolCalls.map((toolCall, i) => ({
+      type: "tool-result" as const,
+      toolCallId: toolCall.id,
+      toolName: toolCall.function.name,
+      output: { type: "text" as const, value: wrapToolOutput(toolCall.function.name, outputs[i]) },
+    }))
+    toolLog.push(
+      ...response.toolCalls.map((toolCall, i) => {
+        // A side path: an executor output that is not a string must never fail the answer
+        const result = String(outputs[i] ?? "")
+        return { tool: toolCall.function.name, args: toolCall.function.arguments, result, ok: isToolSuccess(result) }
+      })
     )
     history.push({ role: "tool", content: toolResults })
     usagePrompt = toolResults.map((result) => ({ role: "tool", name: result.toolName, content: result.output.value }))

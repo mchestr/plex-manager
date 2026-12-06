@@ -1,5 +1,5 @@
 /**
- * The service form (P10.20, SEC-31) in its two homes. A Media section opens
+ * The service form (P10.20, SEC-31) in its two homes. A Plex, Tautulli or Overseerr section opens
  * read-only, with the saved key described and never shown, and Edit opens the
  * fields: there a changed origin blocks Test and Save until a key is typed,
  * the same origin with a new path does not, Test runs the typed values, and
@@ -16,7 +16,7 @@ import { ServiceSection } from "@/components/admin/settings/sections/service-sec
 import { ServerForm } from "@/components/admin/settings/server-form"
 import type { StoredServer } from "@/hooks/admin/use-server-form"
 
-jest.mock("@/actions/admin/admin-servers", () => ({ updateJellyfinServer: jest.fn(), updateOverseerr: jest.fn(), updatePlexServer: jest.fn(), updateRadarr: jest.fn(), updateSonarr: jest.fn(), updateTautulli: jest.fn() }))
+jest.mock("@/actions/admin/admin-servers", () => ({ updateOverseerr: jest.fn(), updatePlexServer: jest.fn(), updateRadarr: jest.fn(), updateSonarr: jest.fn(), updateTautulli: jest.fn() }))
 jest.mock("@/actions/admin/test-connection", () => ({ testServiceConnection: jest.fn() }))
 
 const mockRefresh = jest.fn()

@@ -1,3 +1,4 @@
+/* eslint max-lines: ["error", { "max": 220, "skipBlankLines": true, "skipComments": true }] -- cohesive: the one enum of every audit event type, beside the writers that take it */
 /**
  * Audit logging for security-sensitive operations (SEC-55).
  *
@@ -33,6 +34,14 @@ export enum AuditEventType {
   // the tool name, call id and (for a refusal) the reason, never arguments or output.
   ASSISTANT_TOOL_CALLED = "ASSISTANT_TOOL_CALLED",
   ASSISTANT_TOOL_DENIED = "ASSISTANT_TOOL_DENIED",
+  // An MCP client ran a tool with a personal API token (/api/mcp). Details
+  // carry the tool, where it comes from, the token's row id (credentialId) and
+  // whether it succeeded, never arguments or output.
+  MCP_TOOL_CALLED = "MCP_TOOL_CALLED",
+  // An admin made or revoked a personal API token. Details carry its row id
+  // (credentialId) and, on create, its expiry option; never the token.
+  API_TOKEN_CREATED = "API_TOKEN_CREATED",
+  API_TOKEN_REVOKED = "API_TOKEN_REVOKED",
   USER_CREATED = "USER_CREATED",
   // Every session of a user was ended (User.sessionVersion bumped). Details carry
   // the reason, such as "unshared", "demoted", "disabled" or "subscription_revoked".
@@ -40,17 +49,12 @@ export enum AuditEventType {
   // An admin disabled or re-enabled a user's account (User.disabledAt).
   USER_DISABLED = "USER_DISABLED",
   USER_ENABLED = "USER_ENABLED",
-  // An admin turned a member's Jellyfin account off or on (P11.10). Details
-  // carry the target user id and their Jellyfin user id.
-  JELLYFIN_ACCESS_DISABLED = "JELLYFIN_ACCESS_DISABLED",
-  JELLYFIN_ACCESS_ENABLED = "JELLYFIN_ACCESS_ENABLED",
   // An admin removed a member and their data (P11.13). Details carry the row
   // counts, the external outcomes and the Stripe customer id, never a name or email.
   MEMBER_ERASED = "MEMBER_ERASED",
   // Invite processing events
   INVITE_CONSUMED = "INVITE_CONSUMED",
   INVITE_PLEX_FAILURE = "INVITE_PLEX_FAILURE",
-  INVITE_JELLYFIN_FAILURE = "INVITE_JELLYFIN_FAILURE",
   INVITE_ROLLBACK = "INVITE_ROLLBACK",
   INVITE_ROLLBACK_FAILED = "INVITE_ROLLBACK_FAILED",
   INVITE_TRANSACTION_CONFLICT = "INVITE_TRANSACTION_CONFLICT",
@@ -163,14 +167,25 @@ export enum AuditEventType {
   // target user, the year and the wrapped id.
   REWIND_ADMIN_VIEWED = "REWIND_ADMIN_VIEWED",
   // The admin assistant read app data for an admin through a tool. Details carry
-  // the tool name and the conversation, never the arguments' values or the result.
+  // the tool name, never the result. load_skill and read_skill_file also carry
+  // the skill, the repo path read and the commit (repo@sha), so the audit shows
+  // what was followed; every other tool carries only the tool name, never its
+  // arguments' values.
   ASSISTANT_DATA_READ = "ASSISTANT_DATA_READ",
   // The admin assistant called a tool on an MCP server. Details carry the server
   // id and the tool name, never the arguments or the result.
   ASSISTANT_MCP_CALL = "ASSISTANT_MCP_CALL",
-  // An admin added, changed or removed an MCP server or knowledge base source.
-  // Details carry the kind, the action and the row id, never a secret.
+  // An admin added, changed or removed an MCP server, knowledge base or skill
+  // source, or pressed Refresh on a skill source. Details carry the kind (mcp,
+  // knowledge or skill), the action (saved, deleted or refreshed) and the row
+  // id, never a secret.
   ASSISTANT_SOURCE_CHANGED = "ASSISTANT_SOURCE_CHANGED",
+  // An admin asked the judge to review an assistant conversation. Details carry
+  // the conversation and review ids and the review's status, never finding text.
+  CONVERSATION_REVIEW_REQUESTED = "CONVERSATION_REVIEW_REQUESTED",
+  // An admin triaged a judge finding. Details carry the finding and conversation
+  // ids and the status before and after, never the claim, evidence or note.
+  CONVERSATION_FINDING_TRIAGED = "CONVERSATION_FINDING_TRIAGED",
   // An admin restored a member's previous Rewind (P7.9). Details carry the
   // target user, the year, the source generation and the new one.
   REWIND_ROLLED_BACK = "REWIND_ROLLED_BACK",
@@ -216,9 +231,101 @@ export enum AuditEventType {
   // An admin started the last seen read (and the sweep, when on) by hand.
   // Details carry whether it was queued and the member count they confirmed.
   ACTIVITY_SYNC_TRIGGERED = "ACTIVITY_SYNC_TRIGGERED",
+  // An admin's test email from Admin > Settings > Email finished (lib/email/send-test-email.ts).
+  // Details carry the status, the SMTP reply code and the failure class, never
+  // the address or the server's reply text.
+  EMAIL_TEST_SENT = "EMAIL_TEST_SENT",
+  // A member's Access reminders switch changed (lib/email/access-reminders.ts):
+  // on Account, on the unsubscribe page or by a mail provider's one-click POST.
+  // Details carry the target user, the new value (enabled) and where (via).
+  EMAIL_PREFERENCE_CHANGED = "EMAIL_PREFERENCE_CHANGED",
   // An admin or a Support user opened the audit log: one row per viewer per
   // hour. Details carry the filters (category, type and ids), never names.
   AUDIT_LOG_VIEWED = "AUDIT_LOG_VIEWED",
+  // Media cleanup (TS 11.1). Details hold ids, codes, counts and dates, never a
+  // title, a rule name or a member name. The per-item events are awaited
+  // (recordAuditEvent); the others go through logAuditEvent.
+  //
+  // An admin created a rule. Details carry the rule id, its level, the origin
+  // (recipe, duplicate or blank), the recipe id and version or the source rule
+  // id, and the count of conditions.
+  CLEANUP_RULE_CREATED = "CLEANUP_RULE_CREATED",
+  // An admin saved a rule. Details carry the rule id, level and mode, the
+  // changed parts (a subset of name, scope, conditions, protections and then),
+  // the condition ids added, removed and edited, the definitions before and
+  // after, and the impact (how many titles leave and join), when known.
+  CLEANUP_RULE_CHANGED = "CLEANUP_RULE_CHANGED",
+  // An admin deleted a rule. Details carry the rule id, level and mode, and how
+  // many titles it released from Leaving soon.
+  CLEANUP_RULE_DELETED = "CLEANUP_RULE_DELETED",
+  // An admin changed a rule's mode. Details carry the rule id, the modes before
+  // and after (from, to), how many titles joined or were released, and whether
+  // the admin typed the confirmation (typed).
+  CLEANUP_RULE_MODE_CHANGED = "CLEANUP_RULE_MODE_CHANGED",
+  // An admin saved a section of the media cleanup settings. Details carry the
+  // section, the changed field names, and the values before and after.
+  CLEANUP_SETTINGS_CHANGED = "CLEANUP_SETTINGS_CHANGED",
+  // An admin paused all cleanup. Details carry how many approved titles went
+  // back to waiting (unapproved).
+  CLEANUP_PAUSED = "CLEANUP_PAUSED",
+  // An admin resumed cleanup. Details carry the day before which nothing is
+  // deleted (holdUntil) and how many leave dates moved (moved).
+  CLEANUP_RESUMED = "CLEANUP_RESUMED",
+  // An admin started a run, a library read or a dry run. Details carry the kind
+  // (run, read or dryRun), whether it was queued, and a dry run's rule id.
+  CLEANUP_RUN_STARTED = "CLEANUP_RUN_STARTED",
+  // One media cleanup run, by the schedule or an admin. Details carry the run
+  // id (null for a run that found another in progress), the kind, trigger and
+  // outcome, the counts (checked, matched, joined, held, rescued, deleted,
+  // failed, deferred), freedBytes as a string, and the block codes.
+  CLEANUP_RUN = "CLEANUP_RUN",
+  // Titles joined Leaving soon. Details carry the run id (none for a turn-on),
+  // the rule id, the count, at most 500 item keys and how many more (more).
+  CLEANUP_ITEMS_ENTERED = "CLEANUP_ITEMS_ENTERED",
+  // A run held new matches for review. Details carry the run id, the rule id,
+  // the count, at most 500 item keys and how many more.
+  CLEANUP_ITEMS_HELD = "CLEANUP_ITEMS_HELD",
+  // Titles left Leaving soon because their rule left it (reason ruleOff) or
+  // their library left the rule (libraryRemoved): one row per rule and reason.
+  // Details carry the rule id, the reason, the count, the item keys and more.
+  CLEANUP_ITEMS_RELEASED = "CLEANUP_ITEMS_RELEASED",
+  // An admin approved a deletion batch or a batch of new matches. Details carry
+  // the kind (deletion or entry), the rule id, the count, the bytes, how many
+  // unticked rows are in the batch (excluded), the keys hash and typed.
+  CLEANUP_BATCH_APPROVED = "CLEANUP_BATCH_APPROVED",
+  // An admin postponed leave dates. Details carry the count, the days, at most
+  // 500 item keys, more and the skipped count. The batch form adds the batch
+  // id and how many unticked rows are in the batch (excluded).
+  CLEANUP_ITEMS_POSTPONED = "CLEANUP_ITEMS_POSTPONED",
+  // An admin excluded titles from cleanup. Details carry the count, the end day
+  // (until, null for none), whether a note was given (hasNote, never the
+  // note), the rescued and skipped counts, at most 500 item keys and more. The
+  // batch form adds the batch id and excluded.
+  CLEANUP_ITEMS_EXCLUDED = "CLEANUP_ITEMS_EXCLUDED",
+  // An admin removed an exclusion or changed its end day. Details carry the
+  // exclusion id, the item key, the change (removed or endChanged) and until.
+  CLEANUP_EXCLUSION_CHANGED = "CLEANUP_EXCLUSION_CHANGED",
+  // A member kept a title; the target is the member. Details carry the keep
+  // id, the item key and when the Keep ends (until).
+  CLEANUP_KEEP_ADDED = "CLEANUP_KEEP_ADDED",
+  // A Keep ended; the target is the member. Details carry the keep id, the
+  // item key, who ended it (endedBy: self or admin) and whether the title went
+  // back to Leaving soon (restored).
+  CLEANUP_KEEP_ENDED = "CLEANUP_KEEP_ENDED",
+  // A title left Leaving soon because it no longer qualifies. Details carry the
+  // run id (when a run found it), the item key, the level, the reason
+  // (lib/cleanup/outcomes.ts), the rule ids and the outcome detail (ids and codes).
+  CLEANUP_ITEM_RESCUED = "CLEANUP_ITEM_RESCUED",
+  // Cleanup deleted a title; the actor is the system or the approving admin.
+  // Details carry the run id, item key, level, action, service, arr id, rule
+  // ids, freedBytes, alreadyGone, importListExclusion and the approval
+  // (automatic or admin).
+  CLEANUP_ITEM_DELETED = "CLEANUP_ITEM_DELETED",
+  // A deletion failed or a season check stopped it. Details carry the run id,
+  // item key, level, action, service, the failure code (a ServiceErrorCode of
+  // lib/connections/http.ts or a season check code), the HTTP status of an
+  // HTTP failure (status) and failCount.
+  CLEANUP_ITEM_FAILED = "CLEANUP_ITEM_FAILED",
 }
 
 type AuditDetails = {
@@ -302,9 +409,20 @@ export type MemberReadSurface =
   | "llm-conversation"
   | "rewind-history"
   | "chatbot-tautulli"
+  | "conversation-review"
 
-/** The admin pages that list many members' content. */
-export type MemberListSurface = "discord-activity" | "watchlist-history" | "affiliates"
+/**
+ * The admin pages that list many members' content. Media cleanup (TS 10.4):
+ * `cleanup-requesters` for the requester names of the rule editor and the
+ * turn-on page, `cleanup-keeps` for the Kept and excluded tab.
+ */
+export type MemberListSurface =
+  | "discord-activity"
+  | "watchlist-history"
+  | "affiliates"
+  | "conversation-findings"
+  | "cleanup-requesters"
+  | "cleanup-keeps"
 
 /** True the first time `key` is seen in the hour; a limiter failure counts as first, so a read is never lost. */
 async function firstThisHour(key: string): Promise<boolean> {

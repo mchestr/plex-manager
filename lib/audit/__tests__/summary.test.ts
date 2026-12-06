@@ -9,6 +9,7 @@
  */
 
 import { auditSummary } from "@/lib/audit/summary"
+import { INACTIVITY_SUMMARIES } from "@/lib/audit/summary-inactivity"
 import { bindFormat } from "@/lib/utils/format"
 
 const f = bindFormat({ timeZone: "America/Chicago", locale: "en-US" })
@@ -119,6 +120,27 @@ describe("INACTIVITY_SETTINGS_CHANGED", () => {
   ])("summarises %o", (details, expected) => {
     expect(summary("INACTIVITY_SETTINGS_CHANGED", details)).toBe(expected)
   })
+
+  const warnings = (changedFields: string[], after: Record<string, unknown>) => ({
+    section: "inactivity-warnings",
+    changedFields,
+    before: { warningsEnabled: false, warningDays: [30, 7, 1] },
+    after,
+  })
+
+  it.each([
+    [warnings(["warningsEnabled"], { warningsEnabled: true, warningDays: [30, 7, 1] }), "Warning emails turned on, 30, 7 and 1 days before removal"],
+    [warnings(["warningsEnabled", "warningDays"], { warningsEnabled: true, warningDays: [14, 2] }), "Warning emails turned on, 14 and 2 days before removal"],
+    [warnings(["warningsEnabled"], { warningsEnabled: true, warningDays: "30" }), "Warning emails turned on"],
+    [warnings(["warningsEnabled"], { warningsEnabled: false, warningDays: [30, 7, 1] }), "Warning emails turned off"],
+    [warnings(["warningDays"], { warningsEnabled: true, warningDays: [1] }), "Warning emails 1 day before removal"],
+    [warnings(["warningDays"], { warningsEnabled: true, warningDays: [10] }), "Warning emails 10 days before removal"],
+    [warnings(["warningDays"], { warningsEnabled: true, warningDays: [] }), null],
+    [warnings(["warningDays"], { warningsEnabled: true, warningDays: [7, -1] }), null],
+    [warnings([], { warningsEnabled: true, warningDays: [30, 7, 1] }), null],
+  ])("summarises the warning emails %o", (details, expected) => {
+    expect(summary("INACTIVITY_SETTINGS_CHANGED", details)).toBe(expected)
+  })
 })
 
 describe("the other inactivity events", () => {
@@ -186,6 +208,10 @@ describe("the admin reads", () => {
     ["MEMBER_CONTENT_VIEWED", { surface: "activity-timeline" }, "Activity timeline"],
     ["MEMBER_CONTENT_VIEWED", { surface: "llm-conversation" }, "LLM conversation"],
     ["MEMBER_CONTENT_LISTED", { surface: "watchlist-history", filters: { q: "Jane" } }, "Watchlist sync page"],
+    ["MEMBER_CONTENT_VIEWED", { surface: "conversation-review" }, "Conversation review"],
+    ["MEMBER_CONTENT_LISTED", { surface: "conversation-findings", filters: { status: "open" } }, "Conversation findings"],
+    ["MEMBER_CONTENT_LISTED", { surface: "cleanup-requesters", filters: { ruleId: "r1" } }, "Media cleanup requesters"],
+    ["MEMBER_CONTENT_LISTED", { surface: "cleanup-keeps", filters: { q: "Jane", kind: "keep" } }, "Media cleanup Keeps"],
     ["MEMBER_CONTENT_VIEWED", { surface: "somewhere-new" }, null],
     ["MEMBER_CONTENT_LISTED", { surface: "constructor" }, null],
   ])("names the %s surface in %o", (type, details, expected) => {
@@ -204,7 +230,58 @@ describe("the admin reads", () => {
   })
 })
 
+describe("ASSISTANT_SOURCE_CHANGED", () => {
+  it("names the kind of source and what happened to it", () => {
+    expect(summary("ASSISTANT_SOURCE_CHANGED", { kind: "skill", action: "refreshed", id: "s1" })).toBe("Skill source refreshed")
+  })
+
+  it.each([
+    ["mcp", "saved", "MCP server saved"],
+    ["mcp", "deleted", "MCP server removed"],
+    ["mcp", "refreshed", "MCP server refreshed"],
+    ["knowledge", "saved", "Knowledge base saved"],
+    ["knowledge", "deleted", "Knowledge base removed"],
+    ["knowledge", "refreshed", "Knowledge base refreshed"],
+    ["skill", "saved", "Skill source saved"],
+    ["skill", "deleted", "Skill source removed"],
+    ["skill", "refreshed", "Skill source refreshed"],
+  ])("has a line for a %s source %s", (kind, action, expected) => {
+    expect(summary("ASSISTANT_SOURCE_CHANGED", { kind, action, id: "row-1" })).toBe(expected)
+  })
+
+  it.each([
+    [{ kind: "webhook", action: "saved", id: "x" }],
+    [{ kind: "skill", action: "renamed", id: "x" }],
+    [{ kind: "toString", action: "saved" }],
+    [{ kind: "skill", action: "constructor" }],
+    [{ kind: "skill" }],
+    [{ action: "deleted" }],
+  ])("has none for an unknown kind or action, %o", (details) => {
+    expect(summary("ASSISTANT_SOURCE_CHANGED", details)).toBeNull()
+  })
+})
+
 describe("auditSummary", () => {
+  it("spreads in the inactivity sweep summaries of summary-inactivity.ts", () => {
+    expect(Object.keys(INACTIVITY_SUMMARIES).sort()).toEqual([
+      "ACTIVITY_SYNC_TRIGGERED",
+      "INACTIVITY_EXCLUSION_CHANGED",
+      "INACTIVITY_SETTINGS_CHANGED",
+      "INACTIVITY_SWEEP_RUN",
+      "MEMBER_UNSHARED",
+    ])
+    for (const [type, summarize] of Object.entries(INACTIVITY_SUMMARIES)) {
+      const details = { status: "removed", qualified: 0, removed: 0, failed: 0, changedFields: ["enabled"], after: { enabled: false }, excluded: true, queued: true }
+      expect(summary(type, details)).toBe(summarize(details, f))
+      expect(summary(type, details)).not.toBeNull()
+    }
+  })
+
+  it("spreads in the media cleanup summaries", () => {
+    expect(summary("CLEANUP_RULE_CREATED", { level: "movie", origin: "recipe" })).toBe("Movies rule, from a recipe")
+    expect(summary("CLEANUP_SETTINGS_CHANGED", { section: "cleanup-budget", changedFields: ["items", "bytes"] })).toBe("cleanup-budget: items, bytes")
+  })
+
   it("has none for a type without a summary, a type the enum does not know, or details that are not an object", () => {
     expect(summary("INVITE_CREATED", { inviteId: "i1", uses: 1 })).toBeNull()
     expect(summary("TEST", { status: "removed" })).toBeNull()
@@ -226,17 +303,54 @@ describe("auditSummary", () => {
     ["INACTIVITY_SWEEP_RUN", { qualified: 1, removed: 0, failed: 0, blocked: NAME, runId: EMAIL, trigger: NOTE }],
     ["INACTIVITY_SWEEP_RUN", { qualified: 0, removed: 0, failed: 0, blocked: "busy", runId: null, trigger: NAME, actor: EMAIL }],
     ["INACTIVITY_SETTINGS_CHANGED", { changedFields: ["enabled", NAME], after: { enabled: true, thresholdDays: NOTE } }],
+    ["INACTIVITY_SETTINGS_CHANGED", { section: "inactivity-warnings", changedFields: ["warningsEnabled", NAME], after: { warningsEnabled: true, warningDays: [EMAIL, NOTE] } }],
     ["INACTIVITY_EXCLUSION_CHANGED", { excluded: NAME }],
     ["ACTIVITY_SYNC_TRIGGERED", { queued: true, confirmedRemovals: EMAIL }],
     ["CONFIG_CHANGED", { section: "plex", changedFields: [NAME, EMAIL, NOTE], origins: { after: { url: EMAIL } } }],
     ["SESSIONS_REVOKED", { reason: NOTE }],
     ["USER_ROLE_CHANGED", { previousRole: NAME, newRole: null }],
     ["MEMBER_CONTENT_LISTED", { surface: NAME, filters: { q: EMAIL } }],
+    ["MEMBER_CONTENT_LISTED", { surface: "cleanup-keeps", filters: { q: NAME, member: EMAIL } }],
     ["AUDIT_LOG_VIEWED", { filters: { member: NAME, category: EMAIL, type: NOTE } }],
+    ["ASSISTANT_SOURCE_CHANGED", { kind: "skill", action: "saved", id: NAME, name: EMAIL, repo: NOTE }],
     ["SUBSCRIPTION_EXEMPT_CHANGED", { isExempt: true, exemptNote: NOTE }],
   ])("never echoes a name, an email or a note from %s details", (type, details) => {
     const line = summary(type, details) ?? ""
 
     for (const text of [NAME, EMAIL, NOTE]) expect(line).not.toContain(text)
+  })
+})
+
+describe("EMAIL_TEST_SENT", () => {
+  it.each([
+    [{ status: "sent", smtpCode: 250 }, "Sent"],
+    [{ status: "failed", smtpCode: 554, failure: "refused" }, "Not sent, the mail server did not take it (554)"],
+    [{ status: "failed", smtpCode: null, failure: "timeout" }, "Not sent, the mail server did not take it"],
+    [{ status: "not_configured" }, "Not sent, email is not set up"],
+    [{ status: "no_address" }, "Not sent, no email address on file"],
+  ])("says how the test went, %o", (details, expected) => {
+    expect(summary("EMAIL_TEST_SENT", details)).toBe(expected)
+  })
+
+  it("has none for an unknown status", () => {
+    expect(summary("EMAIL_TEST_SENT", { status: "constructor" })).toBeNull()
+  })
+})
+
+describe("EMAIL_PREFERENCE_CHANGED", () => {
+  it.each([
+    [{ enabled: false, via: "one_click" }, "Access reminders turned off, with the mail app's unsubscribe button"],
+    [{ enabled: false, via: "link" }, "Access reminders turned off, with the link in an email"],
+    [{ enabled: true, via: "account" }, "Access reminders turned on, on Account"],
+  ])("says what changed and where, %o", (details, expected) => {
+    expect(summary("EMAIL_PREFERENCE_CHANGED", details)).toBe(expected)
+  })
+
+  it.each([
+    [{ enabled: "no", via: "account" }],
+    [{ enabled: true, via: "toString" }],
+    [{ enabled: true }],
+  ])("has none for details that do not fit, %o", (details) => {
+    expect(summary("EMAIL_PREFERENCE_CHANGED", details)).toBeNull()
   })
 })

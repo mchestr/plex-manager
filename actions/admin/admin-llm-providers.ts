@@ -1,7 +1,7 @@
 "use server"
 
 /**
- * LLM provider settings for the two purposes (chat assistant and Rewind).
+ * LLM provider settings for the three purposes (chat assistant, Rewind and conversation review).
  *
  * The base URL of an OpenAI-compatible server is an admin-only SSRF surface
  * (SEC-44), so only these admin actions accept one. A blank API key keeps the
@@ -36,7 +36,7 @@ import { EFFORT_LEVELS, llmProviderSchema } from "@/lib/validations/llm-provider
 import { normalizeBaseUrl } from "@/lib/validations/shared-schemas"
 import { getSeasonState } from "@/lib/wrapped/season"
 
-type LLMProviderPurpose = "chat" | "wrapped"
+type LLMProviderPurpose = "chat" | "wrapped" | "judge"
 
 const saveInputSchema = z.object({
   provider: z.enum(LLM_PROVIDER_IDS, { message: "Please select a provider" }),
@@ -51,7 +51,7 @@ const saveInputSchema = z.object({
 })
 
 const listInputSchema = z.object({
-  purpose: z.enum(["chat", "wrapped"]),
+  purpose: z.enum(["chat", "wrapped", "judge"]),
   /** Omitted: list the purpose's active provider with its stored settings. */
   provider: z.enum(LLM_PROVIDER_IDS).optional(),
   apiKey: z.string().max(500).optional(),
@@ -132,7 +132,9 @@ async function updateLLMProviderForPurpose(
   const baseUrl = baseUrlFor(provider, input.baseUrl)
   const stored = await activeProvider(purpose)
   const submittedKey = input.apiKey?.trim()
-  const apiKey = submittedKey || reusableKey(stored, provider, baseUrl) || (provider === "openai-compatible" ? undefined : "")
+  const apiKey = provider === "chatgpt"
+    ? undefined
+    : submittedKey || reusableKey(stored, provider, baseUrl) || (provider === "openai-compatible" ? undefined : "")
 
   const parsed = llmProviderSchema.safeParse({ ...input, apiKey, baseUrl })
   if (!parsed.success) {
@@ -167,7 +169,7 @@ async function updateLLMProviderForPurpose(
   const settings = {
     effort: capabilities.effortLevels && validated.effort ? validated.effort : null,
     temperature: capabilities.samplingParams ? (validated.temperature ?? null) : null,
-    maxTokens: validated.maxTokens ?? null,
+    maxTokens: validated.provider === "chatgpt" ? null : validated.maxTokens ?? null,
   }
   const storedKey = validated.apiKey ?? ""
 
@@ -209,7 +211,7 @@ async function updateLLMProviderForPurpose(
     to: { provider: validated.provider, model: validated.model },
   })
 
-  revalidatePath("/admin/settings")
+  revalidatePath("/admin/ai/settings")
   return ok(null)
 }
 
@@ -227,6 +229,17 @@ export const updateWrappedLLMProvider = adminAction({
   rateLimit: { name: "llm:models" },
   fallbackError: "Failed to update the wrapped LLM provider",
   handler: (input, { userId }) => updateLLMProviderForPurpose("wrapped", input, userId),
+})
+
+/**
+ * Update the conversation review (judge) LLM provider (admin only): the model
+ * that reviews admin assistant conversations, manually and nightly.
+ */
+export const updateJudgeLLMProvider = adminAction({
+  input: saveInputSchema,
+  rateLimit: { name: "llm:models" },
+  fallbackError: "Failed to update the conversation review LLM provider",
+  handler: (input, { userId }) => updateLLMProviderForPurpose("judge", input, userId),
 })
 
 /**
@@ -250,7 +263,7 @@ export const listLLMModels = adminAction({
       if (!baseUrl || normalizeBaseUrl(baseUrl) === null) return fail("VALIDATION", "Enter a valid base URL first")
     }
     const apiKey = input.apiKey?.trim() || reusableKey(stored, provider, baseUrl)
-    if (!apiKey && provider !== "openai-compatible") return fail("VALIDATION", "Enter the API key first")
+    if (!apiKey && provider !== "chatgpt" && provider !== "openai-compatible") return fail("VALIDATION", "Enter the API key first")
 
     const parsedProvider = z.enum(LLM_PROVIDER_IDS).parse(provider)
     const loaded = await loadProviderModels({ provider: parsedProvider, apiKey, baseUrl })

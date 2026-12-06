@@ -50,6 +50,7 @@ function turn(partial: Partial<Extract<ChatWithToolsResult, { ok: true }>>): Cha
 beforeEach(() => {
   mockReset(prismaMock)
   prismaMock.mcpServer.findMany.mockResolvedValue([])
+  prismaMock.skillSource.findMany.mockResolvedValue([])
   jest.mocked(getServerSession).mockResolvedValue(session)
   prismaMock.config.findUnique.mockResolvedValue(buildConfig({ llmDisabled: false }))
   // Nothing spent today, so the spend caps let the calls through
@@ -119,6 +120,7 @@ describe("Overseerr request tools", () => {
 
     const result = await executeOverseerrTool("get_overseerr_requests", {})
 
-    expect(JSON.parse(result)).toEqual({ results: [{ id: 1, requestedBy: { id: 7, displayName: "Sam" } }] })
+    expect(result).not.toContain("sam@example.com")
+    expect(JSON.parse(result)).toEqual({ total: 1, showing: "showing 1 of 1", requests: [{ id: 1, is4k: false, requestedBy: { id: 7, name: "Sam" } }] })
   })
 })

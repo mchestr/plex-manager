@@ -1,9 +1,9 @@
 {
   "global": {
-    "statements": 88,
-    "branches": 79,
-    "functions": 87,
-    "lines": 88
+    "statements": 92,
+    "branches": 85,
+    "functions": 91,
+    "lines": 92
   },
   "./lib/affiliates/": {
     "statements": 100,
@@ -12,10 +12,10 @@
     "lines": 100
   },
   "./lib/auth.ts": {
-    "statements": 95,
-    "branches": 94,
+    "statements": 97,
+    "branches": 95,
     "functions": 100,
-    "lines": 95
+    "lines": 97
   },
   "./lib/prisma.ts": {
     "statements": 96,
@@ -25,9 +25,9 @@
   },
   "./lib/security/": {
     "statements": 98,
-    "branches": 97,
+    "branches": 98,
     "functions": 98,
-    "lines": 98
+    "lines": 99
   },
   "./lib/stripe/": {
     "statements": 95,
@@ -36,16 +36,22 @@
     "lines": 94
   },
   "./actions/admin/": {
-    "statements": 98,
-    "branches": 93,
-    "functions": 98,
+    "statements": 99,
+    "branches": 95,
+    "functions": 99,
     "lines": 99
   },
   "./lib/queue/": {
-    "statements": 88,
-    "branches": 83,
-    "functions": 79,
-    "lines": 90
+    "statements": 90,
+    "branches": 86,
+    "functions": 82,
+    "lines": 91
+  },
+  "./lib/cleanup/": {
+    "statements": 99,
+    "branches": 97,
+    "functions": 99,
+    "lines": 99
   },
   "./lib/security/crypto.ts": {
     "statements": 100,
@@ -61,25 +67,25 @@
   },
   "./lib/queue/client.ts": {
     "statements": 97,
-    "branches": 89,
+    "branches": 91,
     "functions": 100,
     "lines": 97
   },
   "./lib/queue/connection.ts": {
     "statements": 100,
     "branches": 92,
-    "functions": 96,
+    "functions": 100,
     "lines": 100
   },
   "./lib/queue/worker.ts": {
     "statements": 100,
-    "branches": 93,
+    "branches": 97,
     "functions": 100,
     "lines": 100
   },
   "./lib/queue/request-path.ts": {
     "statements": 100,
-    "branches": 90,
+    "branches": 91,
     "functions": 100,
     "lines": 100
   },
@@ -91,9 +97,9 @@
   },
   "./lib/locks/": {
     "statements": 96,
-    "branches": 89,
-    "functions": 96,
-    "lines": 96
+    "branches": 92,
+    "functions": 98,
+    "lines": 97
   },
   "./components/setup/": {
     "statements": 87,

@@ -2,8 +2,8 @@
  * The member page's Overview facts: the account (services, who invited them,
  * Discord), when a Plex member last played ("Never" when Tautulli knows them
  * with no play, "Unknown" before it reported them), and the inactivity switch
- * for a Plex member the sweep could remove, never for an admin or the server
- * owner.
+ * and the warning emails for a Plex member the sweep could remove, never for
+ * an admin or the server owner.
  */
 
 import { render, screen } from '@testing-library/react'
@@ -14,14 +14,15 @@ import { prismaMock } from '@/__tests__/helpers/prisma-mock'
 import { getUserActivityTimeline } from '@/actions/user-queries'
 import { OverviewTab } from '@/components/admin/users/detail/overview-tab'
 import type { UserDetailHeaderData } from '@/lib/admin/user-detail'
+import { getMemberInactivityEmails } from '@/lib/data/member-inactivity'
 import { bindFormat } from '@/lib/utils/format'
 
 jest.mock('@/lib/prisma', () => require('@/__tests__/helpers/prisma-mock').prismaModule)
 jest.mock('next/navigation', () => require('@/__tests__/helpers/url-router').navigationModule)
 jest.mock('@/actions/user-queries', () => ({ getUserActivityTimeline: jest.fn() }))
 jest.mock('@/actions/admin/inactivity', () => ({ setMemberInactivityExcluded: jest.fn() }))
+jest.mock('@/lib/data/member-inactivity', () => ({ getMemberInactivityEmails: jest.fn() }))
 jest.mock('@/actions/admin/request-tiers', () => ({ setMemberTiersExcluded: jest.fn() }))
-jest.mock('@/actions/admin/member-access', () => ({ setMemberJellyfinAccess: jest.fn() }))
 jest.mock('@/components/admin/users/user-activity-timeline', () => ({ UserActivityTimeline: () => null }))
 jest.mock('@/components/admin/users/detail/request-tier-check', () => ({ RequestTierCheck: () => null }))
 jest.mock('@/components/admin/users/detail/remove-member-dialog', () => ({ RemoveMemberDialog: () => null }))
@@ -35,10 +36,8 @@ function header(overrides: Partial<UserDetailHeaderData> = {}): UserDetailHeader
     name: 'Sam Rivera',
     email: 'sam@example.com',
     plexUserId: 'plex-1',
-    jellyfinUserId: null,
     services: ['plex'],
     primaryService: 'plex',
-    jellyfinStatus: null,
     isAdmin: false,
     role: null,
     isOwner: false,
@@ -64,9 +63,11 @@ async function renderTab(overrides: Partial<UserDetailHeaderData> = {}) {
 }
 
 beforeEach(() => {
+  jest.clearAllMocks()
   mockReset(prismaMock)
   jest.mocked(getUserActivityTimeline).mockResolvedValue({ success: false, code: 'INTERNAL', error: 'Could not load the activity' })
   prismaMock.user.findUnique.mockResolvedValue(buildUser({ requestTiersExcluded: false }))
+  jest.mocked(getMemberInactivityEmails).mockResolvedValue({ last: null, removalDay: null, emailOnFile: true, remindersOn: true })
 })
 
 describe('OverviewTab, Plex activity', () => {
@@ -90,7 +91,7 @@ describe('OverviewTab, Plex activity', () => {
   })
 
   it('leaves both out for a member without a Plex account', async () => {
-    await renderTab({ plexUserId: null, services: ['jellyfin'], primaryService: 'jellyfin', lastSeenAt: new Date('2026-03-03T20:00:00Z') })
+    await renderTab({ plexUserId: null, services: [], lastSeenAt: new Date('2026-03-03T20:00:00Z') })
 
     expect(screen.queryByText('Last seen on Plex')).not.toBeInTheDocument()
     expect(screen.queryByTestId('admin-user-inactivity-excluded')).not.toBeInTheDocument()
@@ -103,6 +104,15 @@ describe('OverviewTab, Plex activity', () => {
     expect(screen.getByTestId('admin-user-inactivity-excluded')).toHaveAttribute('aria-checked', 'true')
   })
 
+  it('shows the warning emails beside the switch', async () => {
+    await renderTab()
+
+    expect(getMemberInactivityEmails).toHaveBeenCalledWith('u1')
+    expect(screen.getByTestId('admin-user-inactivity-emails')).toHaveTextContent(/^None$/)
+    expect(screen.getByTestId('admin-user-email-on-file')).toHaveTextContent('Yes')
+    expect(screen.getByTestId('admin-user-access-reminders')).toHaveTextContent('On')
+  })
+
   it.each([
     ['an admin', { isAdmin: true }],
     ['the server owner', { isOwner: true }],
@@ -111,24 +121,22 @@ describe('OverviewTab, Plex activity', () => {
 
     expect(screen.getByTestId('admin-user-last-seen')).toBeInTheDocument()
     expect(screen.queryByTestId('admin-user-inactivity-excluded')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('admin-user-inactivity-emails')).not.toBeInTheDocument()
+    expect(getMemberInactivityEmails).not.toHaveBeenCalled()
   })
 })
 
 describe('OverviewTab, account facts', () => {
-  it('lists the other service, who invited them, and their Discord link', async () => {
+  it('lists the service, who invited them, and their Discord link', async () => {
     jest.mocked(getUserActivityTimeline).mockResolvedValue({ success: true, data: { items: [], total: 0, nextCursor: null } })
     await renderTab({
-      services: ['plex', 'jellyfin'],
-      jellyfinUserId: 'jf-1',
-      jellyfinStatus: 'enabled',
       invitedBy: { id: 'u-aff', name: 'Ana Affiliate', approved: true },
       discord: { displayName: 'sam#1', discordUserId: 'd-1', linkedAt: new Date('2026-01-05T18:00:00Z'), revokedAt: null },
     })
 
-    expect(screen.getByTestId('admin-user-service')).toHaveTextContent('PlexAlso on Jellyfin')
+    expect(screen.getByTestId('admin-user-service')).toHaveTextContent('Plex')
     expect(screen.getByTestId('admin-user-invited-by-link')).toHaveAttribute('href', '/admin/users/u-aff')
     expect(screen.getByText('Linked Jan 5, 2026, 12:00 PM CST')).toBeInTheDocument()
-    expect(screen.getByTestId('admin-user-jellyfin-id')).toHaveTextContent('jf-1')
     expect(screen.queryByText('Could not load the activity')).not.toBeInTheDocument()
   })
 })

@@ -1,7 +1,8 @@
 "use server"
 
+import { expireTag } from "@/lib/actions/invalidate"
 import { adminAction } from "@/lib/actions/define-action"
-import { fail, ok, type ActionResult } from "@/lib/actions/result"
+import { fail, ok } from "@/lib/actions/result"
 import { prisma } from "@/lib/prisma"
 import { APP_SETTINGS_TAG } from "@/lib/settings/app-settings"
 import { CONNECTION_HEALTH_TAG } from "@/lib/settings/connection-status"
@@ -11,7 +12,7 @@ import { clearOfferedPricesCache, PLAN_NAMES_TAG } from "@/lib/stripe/prices"
 import { AuditEventType, logAuditEvent } from "@/lib/security/audit-log"
 import { configDiff } from "@/lib/security/config-diff"
 import { normalizeTimeZone } from "@/lib/utils/zoned-time"
-import { revalidatePath, updateTag } from "next/cache"
+import { revalidatePath } from "next/cache"
 import { z } from "zod"
 
 /**
@@ -31,7 +32,7 @@ export const setLLMDisabled = adminAction({
 
     logAuditEvent(AuditEventType.CONFIG_CHANGED, userId, configDiff("llm", before, { llmDisabled: disabled }))
     // The cached AI check reads the flag too (P10.19)
-    updateTag(CONNECTION_HEALTH_TAG)
+    expireTag(CONNECTION_HEALTH_TAG)
     return ok(null)
   },
 })
@@ -66,7 +67,7 @@ export const updateLlmCaps = adminAction({
     })
 
     logAuditEvent(AuditEventType.CONFIG_CHANGED, userId, configDiff("llm.caps", before, caps))
-    revalidatePath("/admin/settings")
+    revalidatePath("/admin/ai/settings")
     return ok(null)
   },
 })
@@ -102,7 +103,7 @@ export const updateServerTimeZone = adminAction({
       to: zone,
     })
     // Every page that shows a time or the season reads the zone
-    updateTag(APP_SETTINGS_TAG)
+    expireTag(APP_SETTINGS_TAG)
     revalidatePath("/", "layout")
     return ok({ timezone: zone })
   },
@@ -188,41 +189,11 @@ export const updateStripeSettings = adminAction({
     // Invalidate the offered-prices cache so a price-id change is reflected on
     // /subscribe immediately rather than after the TTL.
     clearOfferedPricesCache()
-    updateTag(PLAN_NAMES_TAG)
+    expireTag(PLAN_NAMES_TAG)
     revalidatePath("/admin/settings")
     return ok(null)
   },
 })
-
-/** How many names the turn-on confirmation lists; the count covers the rest. */
-const JELLYFIN_CONFIRM_NAMES = 10
-
-/**
- * Members who sign in with Jellyfin only and are neither admins, exempt nor
- * disabled: turning Stripe on asks them to subscribe. Their accounts were
- * usually made in Jellyfin itself, not through an app invite, so the owner
- * sees them first and can mark them exempt (P11.11).
- *
- * @internal
- */
-async function jellyfinMembersToGate(): Promise<{ count: number; names: string[] }> {
-  const where = { jellyfinUserId: { not: null }, plexUserId: null, isAdmin: false, isExempt: false, disabledAt: null }
-  const [count, members] = await Promise.all([
-    prisma.user.count({ where }),
-    prisma.user.findMany({ where, select: { name: true, email: true }, orderBy: { name: "asc" }, take: JELLYFIN_CONFIRM_NAMES }),
-  ])
-  return { count, names: members.map((member) => member.name ?? member.email ?? "Unnamed member") }
-}
-
-/** `saved`, or the confirmation step turning Stripe on waits for. */
-export type StripeToggleResult =
-  | { status: "saved" }
-  | { status: "confirm"; jellyfinMembers: { count: number; names: string[] } }
-
-const stripeToggleInput = z.union([
-  z.boolean({ message: "Invalid input: enabled must be a boolean" }),
-  z.object({ enabled: z.literal(true), confirmJellyfinMembers: z.literal(true) }),
-])
 
 /**
  * Flip the master Stripe toggle (admin only).
@@ -232,18 +203,11 @@ const stripeToggleInput = z.union([
  * which no webhook is ever processed) must all be present. When any are
  * missing, returns `{error}` naming what is missing and does NOT set
  * `stripeEnabled = true`. Disabling is always allowed.
- *
- * Turning Stripe on while it is off, with Jellyfin-only members who are not
- * exempt, saves nothing and returns `{ status: "confirm" }` listing them
- * ("3 Jellyfin members will be asked to subscribe"); the form confirms with
- * `{ enabled: true, confirmJellyfinMembers: true }` (P11.11).
  */
 export const setStripeEnabled = adminAction({
-  input: stripeToggleInput,
+  input: z.boolean({ message: "Invalid input: enabled must be a boolean" }),
   fallbackError: "Failed to update Stripe configuration",
-  handler: async (input, { userId }): Promise<ActionResult<StripeToggleResult>> => {
-    const enabled = typeof input === "boolean" ? input : input.enabled
-    const confirmed = typeof input !== "boolean"
+  handler: async (enabled, { userId }) => {
     // Disabling reads only the flag (for the audit diff), never the secrets
     const config = await prisma.config.findUnique({
       where: { id: "config" },
@@ -264,11 +228,6 @@ export const setStripeEnabled = adminAction({
           "VALIDATION",
           `Stripe cannot be enabled until it is fully configured. Missing: ${missing.join(", ")}.`
         )
-      }
-
-      if (!config?.stripeEnabled && !confirmed) {
-        const jellyfinMembers = await jellyfinMembersToGate()
-        if (jellyfinMembers.count > 0) return ok({ status: "confirm", jellyfinMembers })
       }
     }
 
@@ -292,9 +251,9 @@ export const setStripeEnabled = adminAction({
     // /subscribe immediately (a stale cache could otherwise offer prices for up
     // to the TTL after disabling).
     clearOfferedPricesCache()
-    updateTag(PLAN_NAMES_TAG)
+    expireTag(PLAN_NAMES_TAG)
     revalidatePath("/admin/settings")
     revalidatePath("/")
-    return ok({ status: "saved" })
+    return ok(null)
   },
 })

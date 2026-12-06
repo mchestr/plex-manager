@@ -35,7 +35,7 @@ Each of these holds the old URL, and the app cannot change it for you.
    linking works on the new host.
 2. **Discord Linked Roles verification URL.** Same application → General
    Information → Linked Roles Verification URL: set it to the portal URL shown
-   in Admin → Settings → Discord, `https://new.example.com/discord/link` by
+   in Admin → Discord → Settings, `https://new.example.com/discord/link` by
    default. Without it, members who start linking from Discord land on the old
    host.
 3. **Stripe webhook endpoint.** In the Stripe Dashboard → Developers →
@@ -57,7 +57,7 @@ Each of these holds the old URL, and the app cannot change it for you.
 ## 3. Service URLs in settings
 
 If your other services moved too, update their public URLs in Admin → Settings:
-Overseerr, Jellyfin, Tautulli, Sonarr, Radarr and the Plex web link (each
+Overseerr, Tautulli, Sonarr, Radarr and the Plex web link (each
 service's public URL, used for links members click). Plex sign-in needs no
 change: the PIN flow's forward URL is computed from each request.
 

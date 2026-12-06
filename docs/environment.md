@@ -23,7 +23,7 @@ See [deployment](deployment.md) for an install and [domain move](domain-move.md)
 | `NEXTAUTH_URL` | yes |  | The app's URL, for NextAuth callbacks and session cookies. https in production; cookies are Secure exactly when it is https. |
 | `NEXT_PUBLIC_APP_URL` |  | `NEXTAUTH_URL` | Public URL for share links and OG images; same origin as NEXTAUTH_URL. A bare-metal install rebuilds after changing it, because Next inlines it at build time. |
 | `NEXTAUTH_SECRET` | yes (boot check) |  | Signs session cookies. At least 32 random characters: openssl rand -base64 32. |
-| `PLEX_CLIENT_IDENTIFIER` | yes (boot check) |  | Unique id this install reports to Plex: openssl rand -hex 16. Keep it stable; Jellyfin's default device id is derived from it. |
+| `PLEX_CLIENT_IDENTIFIER` | yes (boot check) |  | Unique id this install reports to Plex: openssl rand -hex 16. Keep it stable. |
 | `ENCRYPTION_KEYS` | yes (boot check) |  | Keyring for secrets stored at rest: comma-separated kid:base64 entries of 32 bytes each (openssl rand -base64 32). The first encrypts new writes; the others only read. Production also starts with ENCRYPTION_KEY alone, or with ALLOW_PLAINTEXT_SECRETS=true. Keep every key in a password manager, never beside a database dump; rotation and lost-key recovery are in docs/operations.md. |
 | `ENCRYPTION_KEY` |  |  | Older single key for stored secrets, at least 32 characters: openssl rand -hex 32. Never reuse NEXTAUTH_SECRET. It still reads what it wrote. Without ENCRYPTION_KEYS, it encrypts new writes as kid legacy. To move to ENCRYPTION_KEYS, see docs/operations.md. |
 | `ALLOW_PLAINTEXT_SECRETS` |  | `false` | UNSAFE. "true" lets production start without a strong encryption key; every boot warns and secrets are stored as plain text. |
@@ -86,11 +86,14 @@ See [deployment](deployment.md) for an install and [domain move](domain-move.md)
 | `RETENTION_DISCORD_OAUTH_STATE_DAYS` |  | `1` | Days an expired Discord link attempt is kept. |
 | `RETENTION_AUDIT_LOG_DAYS` |  | `400` | Days audit log rows are kept. |
 | `RETENTION_AFFILIATE_DAYS` |  | `365` | Days refused, revoked and closed affiliate applications and unused affiliate invites are kept. |
+| `RETENTION_INACTIVITY_NOTICE_DAYS` |  | `180` | Days after it is made that an inactivity warning email record may be deleted, once its inactive period is over. |
 
 ## Integrations
 
 | Variable | Required in production | Default | Description |
 |---|---|---|---|
+| `OPENAI_OAUTH_CLIENT_ID` |  |  | OpenAI client ID approved for ChatGPT plan usage. Required for a public callback at the app URL plus /api/openai/callback. |
+| `OPENAI_OAUTH_CLIENT_SECRET` |  |  | Client secret if the registered OpenAI client uses client_secret_basic. |
 | `DISCORD_BOT_TOKEN` |  |  | Discord bot token, used when none is stored in Admin settings. |
 | `DISCORD_CLIENT_ID` |  |  | Discord application id for the slash-command and metadata scripts. |
 | `NEXT_PUBLIC_DISCORD_CLIENT_ID` |  |  | Discord application id the scripts fall back to. |
@@ -99,8 +102,13 @@ See [deployment](deployment.md) for an install and [domain move](domain-move.md)
 | `DISCORD_SUPPORT_THREAD_IDS` |  |  | Comma-separated support thread ids, used when none are stored in Admin settings. |
 | `DISCORD_PORTAL_URL` |  | `<base>/discord/link` | Account-linking URL in Discord nudges. |
 | `PLEX_WRAPPED_BASE_URL` |  |  | First choice for the Discord portal base URL, before NEXT_PUBLIC_APP_URL and NEXTAUTH_URL. |
-| `JELLYFIN_DEVICE_ID` |  | `plex-manager-<16 hex characters>` | DeviceId reported to Jellyfin at sign-in. Leave unset: the default is derived from PLEX_CLIENT_IDENTIFIER. |
 | `LLM_REQUEST_TIMEOUT_MS` |  | `300000` | LLM request timeout in milliseconds. |
+| `SMTP_URL` |  |  | The mail server, with no login in it: smtp://smtp.example.com:587 (STARTTLS when the server offers it) or smtps://smtp.example.com:465 (TLS from the start). With EMAIL_FROM, the app can send email; the web and worker containers both need it. See docs/email.md. |
+| `SMTP_USER` |  |  | The mail server login, if it needs one. With a login, the app sends only over TLS. |
+| `SMTP_PASSWORD` |  |  | The mail server password. A secret: set it from a secret store, never in a committed file. Pages never show it. |
+| `EMAIL_FROM` |  |  | The sender address, such as noreply@example.com. The display name is the server name. |
+| `EMAIL_REPLY_TO` |  |  | Where replies go. It is also the envelope sender, so the mail server sends bounce notices here, and the mail provider must accept it as a sender. Without it, emails have no Reply-To. |
+| `EMAIL_POSTAL_ADDRESS` |  |  | The sender's postal address, in the footer of every email. |
 
 ## Rewind
 
@@ -116,5 +124,7 @@ See [deployment](deployment.md) for an install and [domain move](domain-move.md)
 | `E2E_TEST_MODE` |  |  | Test only: "true" arms the seed outside production. Never set it in .env; pass it inline. |
 | `E2E_DATABASE_URL` |  |  | Test only: the Playwright database; its name must end in _test, and the suite wipes it. |
 | `E2E_PORT` |  | `3100` | Test only: the Playwright web server port. |
+| `E2E_SMTP_PORT` |  | `2526` | Test only: the port of the Playwright SMTP sink, which the web server's SMTP_URL names. |
 | `SKIP_CONNECTION_TESTS` |  |  | Test only: "true" skips live Plex checks. |
+| `E2E_PLEX_TV_URL` |  |  | Test only: the URL of the E2E plex.tv mock, on localhost with a port. Used only while E2E_TEST_MODE is "true"; Playwright sets it. |
 | `ENABLE_DEV_UI` |  |  | Development only: "1" serves the /dev/ui primitives sheet (Playwright sets it). |

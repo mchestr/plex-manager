@@ -6,13 +6,14 @@
 
 import { mockReset } from 'jest-mock-extended'
 
-import { listLLMModels, updateChatLLMProvider, updateWrappedLLMProvider } from '@/actions/admin/admin-llm-providers'
+import { listLLMModels, updateChatLLMProvider, updateJudgeLLMProvider, updateWrappedLLMProvider } from '@/actions/admin/admin-llm-providers'
 import { prismaMock } from '@/__tests__/helpers/prisma-mock'
 import { loadProviderModels, testLLMProviderConnection } from '@/lib/connections/llm-provider'
 import type { LLMProvider } from '@/lib/generated/prisma/client'
 import { AuditEventType, logAuditEvent } from '@/lib/security/audit-log'
 import { consume } from '@/lib/security/rate-limit'
 import { getServerSession } from 'next-auth'
+import { revalidatePath } from 'next/cache'
 
 jest.mock('@/lib/prisma', () => require('@/__tests__/helpers/prisma-mock').prismaModule)
 jest.mock('next-auth', () => ({ getServerSession: jest.fn() }))
@@ -211,6 +212,19 @@ describe('admin only, audited, rate-limited', () => {
     expect(JSON.stringify((logAuditEvent as jest.Mock).mock.calls)).not.toContain('sk-new-secret')
   })
 
+  it.each([
+    ['chat', updateChatLLMProvider],
+    ['Rewind', updateWrappedLLMProvider],
+    ['conversation review', updateJudgeLLMProvider],
+  ])('refreshes the AI settings page, where the %s provider is edited', async (_purpose, save) => {
+    prismaMock.lLMProvider.findFirst.mockResolvedValue(null)
+
+    const result = await save({ provider: 'anthropic', apiKey: 'ant-key', model: 'claude-sonnet-5-5' })
+
+    expect(result).toEqual({ success: true, data: null })
+    expect(revalidatePath).toHaveBeenCalledWith('/admin/ai/settings')
+  })
+
   it('stops when the rate limit is spent', async () => {
     ;(consume as jest.Mock).mockResolvedValue({ ok: false, retryAfterSec: 60 })
 
@@ -218,6 +232,31 @@ describe('admin only, audited, rate-limited', () => {
 
     expect(result).toMatchObject({ success: false, code: 'RATE_LIMITED' })
     expect(mockLoad).not.toHaveBeenCalled()
+  })
+})
+
+describe('updateJudgeLLMProvider', () => {
+  it('saves the conversation review provider under purpose judge, audited as llm.judge', async () => {
+    prismaMock.lLMProvider.findFirst.mockResolvedValue(null)
+
+    const result = await updateJudgeLLMProvider({ provider: 'anthropic', apiKey: 'ant-judge', model: 'claude-sonnet-5-5' })
+
+    expect(result).toEqual({ success: true, data: null })
+    expect(prismaMock.lLMProvider.findFirst).toHaveBeenCalledWith({ where: { isActive: true, purpose: 'judge' } })
+    expect(prismaMock.lLMProvider.updateMany).toHaveBeenCalledWith({ where: { isActive: true, purpose: 'judge' }, data: { isActive: false } })
+    expect(prismaMock.lLMProvider.create).toHaveBeenCalledWith({ data: expect.objectContaining({ purpose: 'judge', provider: 'anthropic', model: 'claude-sonnet-5-5' }) })
+    expect(logAuditEvent).toHaveBeenCalledWith(AuditEventType.CONFIG_CHANGED, 'admin-1', expect.objectContaining({ section: 'llm.judge' }))
+    expect(consume).toHaveBeenCalledWith('llm:models', expect.anything())
+  })
+
+  it('lists the judge purpose\'s active provider', async () => {
+    prismaMock.lLMProvider.findFirst.mockResolvedValue(storedRow({ purpose: 'judge', provider: 'openai', baseUrl: null, model: 'gpt-4o' }))
+    mockLoad.mockResolvedValue({ success: true, models: ['gpt-4o'] })
+
+    const result = await listLLMModels({ purpose: 'judge' })
+
+    expect(result).toMatchObject({ success: true, data: { configuredProvider: 'openai', configuredModel: 'gpt-4o' } })
+    expect(prismaMock.lLMProvider.findFirst).toHaveBeenCalledWith({ where: { isActive: true, purpose: 'judge' } })
   })
 })
 

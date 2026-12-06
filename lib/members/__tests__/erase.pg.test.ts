@@ -9,7 +9,8 @@
  * row about the member keeps its cost but loses its text, and the single
  * `MEMBER_ERASED` row holds no name or email. The member's unused affiliate
  * invite goes; their used one and the one they joined with stay, without
- * their id.
+ * their id. The member's Leaving soon Keep goes through the cascade; the
+ * admin exclusion of the same title has no member and stays.
  *
  * Stripe and the media servers are mocked; everything else is real. Gated by
  * `describePg` and run only by `npm run test:integration`. The suite touches
@@ -46,6 +47,7 @@ const ADMIN = `${RUN}-admin`
 const DISCORD = `${RUN}-discord`
 const EMAIL = `${RUN}@example.com`
 const NAME = `Erase Fixture ${RUN}`
+const KEPT_ITEM = `movie:tmdb:${RUN}`
 
 /** One row in every inventory table that can reference the member. */
 async function seedMember(db: PrismaClient) {
@@ -67,6 +69,21 @@ async function seedMember(db: PrismaClient) {
   await db.rewindExclusion.create({ data: { userId: MEMBER, ratingKey: '42', kind: 'film', title: 'Hidden' } })
   const conversation = await db.chatConversation.create({
     data: { userId: MEMBER, title: 'Is Plex up?', lastMessageAt: new Date(), messages: { create: [{ role: 'user', content: 'Is Plex up?' }] } },
+  })
+  // Support-owned assistant conversations are reviewed: the review and its finding quote the member's conversation
+  const review = await db.conversationReview.create({ data: { conversationId: conversation.id, trigger: 'nightly', status: 'done', summary: 'Fine.' } })
+  await db.conversationFinding.create({
+    data: {
+      reviewId: review.id,
+      conversationId: conversation.id,
+      fingerprint: `${RUN}-finding`,
+      type: 'misread_question',
+      severity: 'low',
+      claim: 'c',
+      evidence: 'e',
+      suggestion: 's',
+      evidenceSource: 'none',
+    },
   })
   const usage = { provider: 'openai', promptTokens: 1, completionTokens: 1, totalTokens: 2, cost: 0.5, prompt: 'stats', response: 'copy' }
   await db.lLMUsage.create({ data: { ...usage, userId: MEMBER, chatConversationId: conversation.id } })
@@ -116,6 +133,24 @@ async function seedMember(db: PrismaClient) {
   await db.subscription.create({
     data: { userId: MEMBER, stripeCustomerId: `${RUN}-cus`, stripeSubscriptionId: `${RUN}-sub`, status: 'ACTIVE' },
   })
+  // A Keep from Leaving soon, and an admin exclusion of the same title, which has no member
+  const kept = { itemKey: KEPT_ITEM, level: 'movie', titleKey: `tmdb:${RUN}`, title: 'Kept' }
+  await db.cleanupProtection.create({
+    data: {
+      ...kept,
+      kind: 'memberKeep',
+      memberId: MEMBER,
+      createdBy: MEMBER,
+      expiresAt: new Date(Date.now() + 30 * 86_400_000),
+      activeKey: `keep:${KEPT_ITEM}:${MEMBER}`,
+    },
+  })
+  await db.cleanupProtection.create({
+    data: { ...kept, kind: 'adminExclude', createdBy: ADMIN, note: 'Owner favourite', activeKey: `exclude:${KEPT_ITEM}` },
+  })
+  await db.inactivityNotice.create({
+    data: { userId: MEMBER, cycleAt: new Date('2026-05-01T20:00:00Z'), leadDays: 30, removeAfter: new Date('2026-10-28T04:00:00Z'), zone: 'America/Toronto' },
+  })
   return { wrappedId: wrapped.id, generationId: generation.id, shareId: share.id, conversationId: conversation.id }
 }
 
@@ -134,6 +169,7 @@ describePg('eraseMember on PostgreSQL', (databaseUrl) => {
 
   afterAll(async () => {
     await mockDb.lLMUsage.deleteMany({ where: { userId: ADMIN } })
+    await mockDb.cleanupProtection.deleteMany({ where: { itemKey: KEPT_ITEM } })
     await mockDb.invite.deleteMany({ where: { code: { startsWith: RUN } } })
     await mockDb.user.deleteMany({ where: { id: { in: [ADMIN, MEMBER] } } })
     await mockDb.auditLog.deleteMany({ where: { OR: [{ actorUserId: { in: [ADMIN, MEMBER] } }, { targetUserId: MEMBER }] } })
@@ -173,6 +209,8 @@ describePg('eraseMember on PostgreSQL', (databaseUrl) => {
       mockDb.lLMUsage.count(byUser),
       mockDb.chatConversation.count(byUser),
       mockDb.chatConversationMessage.count({ where: { conversationId: ids.conversationId } }),
+      mockDb.conversationReview.count({ where: { conversationId: ids.conversationId } }),
+      mockDb.conversationFinding.count({ where: { conversationId: ids.conversationId } }),
       mockDb.discordChatSession.count(byDiscord),
       mockDb.discordCommandLog.count({ where: { OR: [{ userId: MEMBER }, { discordUserId: DISCORD }] } }),
       mockDb.discordPendingSelection.count(byDiscord),
@@ -183,10 +221,15 @@ describePg('eraseMember on PostgreSQL', (databaseUrl) => {
       mockDb.watchlistSyncHistory.count(byUser),
       mockDb.inviteUsage.count(byUser),
       mockDb.subscription.count(byUser),
+      mockDb.inactivityNotice.count(byUser),
       mockDb.affiliateApplication.count(byUser),
       mockDb.invite.count({ where: { OR: [{ affiliateUserId: MEMBER }, { joinedUserId: MEMBER }] } }),
+      mockDb.cleanupProtection.count({ where: { memberId: MEMBER } }),
     ])
     expect(remaining.every((count) => count === 0)).toBe(true)
+
+    const protections = await mockDb.cleanupProtection.findMany({ where: { itemKey: KEPT_ITEM }, select: { kind: true, memberId: true } })
+    expect(protections).toEqual([{ kind: 'adminExclude', memberId: null }])
 
     const kept = await mockDb.invite.findMany({ where: { code: { startsWith: RUN } }, select: { code: true, affiliateUserId: true, joinedUserId: true } })
     expect(kept.sort((a, b) => a.code.localeCompare(b.code))).toEqual([

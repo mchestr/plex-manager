@@ -25,7 +25,7 @@ Installing is in [deployment](deployment.md), every variable is in the
 - [Security headers and CSP](#security-headers-and-csp)
 - [Locale](#locale)
 - [Encryption keys](#encryption-keys)
-- [Members, roles and Jellyfin](#members-roles-and-jellyfin)
+- [Members and roles](#members-and-roles)
 
 ## What holds state
 
@@ -33,7 +33,7 @@ Installing is in [deployment](deployment.md), every variable is in the
 | --- | --- | --- |
 | PostgreSQL | **Mandatory** | Every user, Rewind, invite, subscription and setting, and every stored service secret: the `ENCRYPTED_FIELDS` in `lib/prisma.ts` (Plex, Tautulli, Overseerr, Sonarr and Radarr keys, LLM keys, Stripe and Discord secrets). |
 | `ENCRYPTION_KEYS` (or `ENCRYPTION_KEY`) | **Mandatory** | The encrypted fields in a dump cannot be decrypted without the keys they were written with. Keep them in your password manager, never next to the dump. A restore with a different key stops the app at boot (`crypto.key_mismatch`); see [Encryption keys](#encryption-keys). |
-| `NEXTAUTH_SECRET` | Recommended | Signs sessions. A new value signs everyone out. |
+| `NEXTAUTH_SECRET` | Recommended | Signs sessions and the unsubscribe links in emails. A new value signs everyone out and stops every unsubscribe link already sent ([email](email.md#the-token)). |
 | `PLEX_CLIENT_IDENTIFIER` | Recommended | Identifies this install to Plex. A new value makes every member sign in to Plex again. |
 | Redis (AOF) | Optional | Holds the job queue and rate-limit counters. Rewind jobs are idempotent and rescheduled when the worker starts. Stripe resends an event whose webhook did not answer 200, but a Stripe job that was queued and then lost with Redis is not redelivered (the webhook already recorded the event id), so after losing Redis compare subscriptions in Admin with the Stripe dashboard. |
 | `REWIND_CACHE_DIR` | Not needed | Rebuildable cache of Rewind posters, cards and fonts. |
@@ -192,6 +192,10 @@ the worker applies the migrations and the web containers start with
 worker or `all` container nothing processes jobs: Stripe events, watchlist
 syncs and Rewind generations wait in Redis.
 
+With Redis, the worker sends the email (`docs/email.md`), so it needs the
+mail variables (`SMTP_URL`, `EMAIL_FROM` and the login). Set them on the web
+containers too: the web shows the mail status in Admin > Settings > Email.
+
 Requests never wait on Redis for more than about two seconds: while it is
 down, enqueues answer "the queue is unavailable" and the Stripe webhook
 answers `503`, so Stripe retries the delivery.
@@ -285,14 +289,14 @@ These came with the 0.1.0 release (`CHANGELOG.md`). Read them when you upgrade a
 install from a release before it.
 
 - **Upgrading to a release with `TRUSTED_PROXY_HOPS`**: earlier releases keyed rate limits on the leftmost `X-Forwarded-For` entry, which the client controls; the app now reads the entry the outermost trusted proxy wrote. Check `TRUSTED_PROXY_HOPS` against your proxy chain when you upgrade (see `example.env`). Behind a CDN and a proxy, leaving it at `1` keys every visitor by the CDN's edge address, so visitors who share an edge share the sign-in, invite, share-page and poster limits and get false "Too many attempts" errors.
-- **Upgrading to the release that stops email linking**: earlier releases linked a Jellyfin sign-in to any account whose email matched the Jellyfin username, so a Jellyfin user could take over an account, the admin's included, by renaming themselves to its email. The upgrade keeps those links, and the sessions they produced, so every server that allowed Jellyfin sign-in should check them:
+- **Upgrading to the release that stops email linking**: earlier releases linked a Jellyfin sign-in to any account whose email matched the Jellyfin username, so a Jellyfin user could take over an account, the admin's included, by renaming themselves to its email. The upgrade keeps those links, and the sessions they produced, so every server that allowed Jellyfin sign-in should check them, on the database as it is before the upgrade (the release that removes Jellyfin drops the Jellyfin IDs):
   1. Take a database dump before deploying, and store it encrypted. The release runs a migration that clears data and cannot be undone.
   2. Before deploying, list the accounts that hold both a Plex and a Jellyfin ID, and keep the output. Each row is a link an earlier release made by email: either a Jellyfin sign-in onto a Plex account, which the server logs record as "Linked Jellyfin account to existing user" with the Jellyfin username, or a Plex invite redeemed onto a Jellyfin account, which was not logged.
      ```sql
      SELECT id, name, email, "isAdmin", "plexUserId", "jellyfinUserId" FROM "User" WHERE "jellyfinUserId" IS NOT NULL AND "plexUserId" IS NOT NULL;
      ```
   3. For each row whose Jellyfin account you do not recognise as that member's own, remove the link and the email it may have written: `UPDATE "User" SET "jellyfinUserId" = NULL, "email" = NULL WHERE id = '...';`. For each other row whose email is not that member's own address (an earlier release wrote the Jellyfin username there at every Jellyfin sign-in), clear the email only: `UPDATE "User" SET "email" = NULL WHERE id = '...';`. The migration leaves these rows alone, so this review is the only step that removes such an email. The member's Plex email comes back on their next Plex sign-in.
-  4. If you removed any link, rotate `NEXTAUTH_SECRET` and restart the app. Everyone has to sign in again, which ends the sessions the Jellyfin user still holds on that account: they last up to 7 days and keep the account's admin rights. Then search the server logs for `ADMIN_PRIVILEGE_GRANTED` and `ADMIN_PRIVILEGE_REVOKED` audit events on those accounts, and review the settings, invites and users changed while the link existed.
+  4. If you removed any link, rotate `NEXTAUTH_SECRET` and restart the app. Everyone has to sign in again, which ends the sessions the Jellyfin user still holds on that account: they last up to 7 days and keep the account's admin rights. The rotation also stops the unsubscribe link of every email already sent; members can still turn the emails off on Account. Then search the server logs for `ADMIN_PRIVILEGE_GRANTED` and `ADMIN_PRIVILEGE_REVOKED` audit events on those accounts, and review the settings, invites and users changed while the link existed.
 
   The migration then clears the stored email of every account that has a Jellyfin ID and no Plex ID, because such an email can only have come from a Jellyfin username. Accounts with a Plex ID keep their email unless you cleared it in step 3. An account whose email is cleared finds only the Overseerr requests of an Overseerr user with its Plex ID (none for an account without a Plex ID), cannot start Stripe Checkout, and cannot be invited to Plex by the Stripe grant, until a Plex sign-in stores its Plex email again.
 - **Upgrading to the release where the share page reads the database**: a Rewind share link now opens only when its token is exactly 43 URL-safe characters (`A-Z`, `a-z`, `0-9`, `-` and `_`), the shape the app's link generator makes. A link with any other token answers 404 without a database lookup, and nothing is logged. Before deploying, count the shared Rewinds whose token has another shape:
@@ -325,9 +329,12 @@ sends `Authorization: Bearer <token>`. Without the variable the route answers
 |---|---|---|
 | `plex_manager_queue_jobs` | `queue`, `state` | Jobs in `plex-wrapped`, `rewind-batch`, `rewind-gen` and `rewind-aux` by state (the counts the admin queues page shows) |
 | `plex_manager_job_failures_total` | `queue`, `job` | Failed job attempts, retries included, counted in Redis (`pm:metrics:job_failures`) |
-| `plex_manager_llm_spend_usd` | `purpose` (`wrapped`, `chat`), `period` (`day`, `month`) | LLM spend since midnight, and since the 1st, in the server time zone (cached 60 s) |
+| `plex_manager_llm_spend_usd` | `purpose` (`wrapped`, `chat`, `judge`), `period` (`day`, `month`) | LLM spend since midnight, and since the 1st, in the server time zone (cached 60 s). `judge` is the conversation judge's calls, which do not count under `wrapped` |
+| `plex_manager_judge_reviews` | `status` (`queued`, `running`, `done`, `failed`) | Conversation judge reviews by status, every status reported |
+| `plex_manager_judge_findings` | `type`, `evidence_check` (`verified`, `unverified`, `not_applicable`) | Stored judge findings by type and evidence check, every pair reported, so the unverified rate and the volume of `not_applicable` findings can be watched while tuning the prompt |
+| `plex_manager_judge_spend_usd_today` | | Judge spend since midnight in the server time zone: the sum the judge's daily cap (`llmDailyCapJudgeUsd`) compares against, read on every scrape |
 | `plex_manager_discord_gateway_logins_total`, `_logins_24h`, `_disconnects_total`, `_last_close_code`, `plex_manager_discord_bot_healthy` | | Discord gateway logins (total and rolling 24 h; Discord resets the token near 1000), disconnects, the latest close code, and 0 while the bot is blocked (see `docs/discord-bot.md`) |
-| `plex_manager_scrape_error` | `source` | 1 when a source failed or took over 2 s this scrape |
+| `plex_manager_scrape_error` | `source` | 1 when a source failed or took over 2 s this scrape. The judge metrics are the sources `judge_reviews`, `judge_findings` and `judge_spend`; like `llm_spend` they read the database, so they report without Redis |
 | `plex_manager_build_info` | `version`, `commit` | The running build (`BUILD_COMMIT`) |
 | `process_resident_memory_bytes` | | Resident memory |
 | `plex_manager_event_loop_delay_p99_seconds` | | p99 event-loop delay since the previous scrape |
@@ -500,22 +507,21 @@ with the current encryption key. Enter it again."). To recover:
   password manager). Nothing else is needed.
 - **Or enter the secrets again.** Clear `Config.encryptionCanary`
   (`UPDATE "Config" SET "encryptionCanary" = NULL;`) so the next boot writes a
-  new one under the current key, then re-enter each service key in Settings.
+  new one under the current key, then re-enter each service key in Admin →
+  Settings and each AI provider key in Admin → AI → Settings.
   Member Plex tokens refresh at each member's next sign-in; Discord links must
   be linked again; the Stripe keys and the Discord client secret and bot token
   are entered again in their sections. AI prompt text that cannot be read stays
   unreadable until retention clears it.
 
-## Members, roles and Jellyfin
+## Members and roles
 
-- **Admin roles**: roles set in Admin → Users stick. A sign-in only ever
-  promotes: the Plex server owner is always an admin, and so is a Jellyfin
-  administrator, because Jellyfin has no owner. A sign-in never demotes anyone,
-  so app admins demote members in the UI, and a Jellyfin lookup that fails (a
-  timeout or a server error) keeps the stored role. The Plex server owner and
+- **Admin roles**: roles set in Admin → Members → Users stick. A sign-in only ever
+  promotes: the Plex server owner is always an admin. A sign-in never demotes
+  anyone, so app admins demote members in the UI. The Plex server owner and
   the last admin cannot be demoted.
-- **Unsharing removes one server's share only**: Unshare in Admin → Users, the
-  inactivity sweep (Admin → Inactive members, see
+- **Unsharing removes one server's share only**: Unshare in Admin → Members → Users, the
+  inactivity sweep (Admin → Automations → Inactive members, see
   [inactive members](inactive-members.md)) and the Stripe access removal
   delete the member's share of the configured Plex server and nothing else. The member stays your plex.tv friend and keeps any
   other servers you share with them; remove those in Plex itself. A share that
@@ -523,42 +529,15 @@ with the current encryption key. Enter it again."). To recover:
   click settles. Managed Plex Home users have no share to remove and report
   "already removed".
 - **Ending sessions**: unsharing a member (also by the inactivity sweep),
-  demoting an admin, disabling an account (Admin → Users → a user → Disable
+  demoting an admin, disabling an account (Admin → Members → Users → a user → Disable
   account), removing a member and the Stripe access removal end that user's
   sessions within five minutes, when the
-  session next checks the database. A disabled user cannot sign in with Plex or
-  Jellyfin until an admin enables the account again. Removing a member is in
+  session next checks the database. A disabled user cannot sign in with Plex
+  until an admin enables the account again. Removing a member is in
   [privacy](privacy.md#removing-a-member).
-- **Jellyfin accounts are never linked by email**: a Jellyfin sign-in matches
-  only the Jellyfin user ID, and the Jellyfin username is never stored as an
-  email address, because any Jellyfin user can rename themselves to someone
-  else's address. A new member who signs in with both Plex and Jellyfin gets
-  two separate accounts. A Plex sign-in or Plex invite whose email another
-  account already holds still goes ahead, without storing the email. "Allow
-  Jellyfin sign-in" (the switch in the Jellyfin row of Admin → Settings →
-  Sonarr, Radarr, Jellyfin, which takes effect at once) turns the Jellyfin provider off, not
-  just the button on the sign-in page; members already signed in with Jellyfin
-  stay signed in until their session expires (at most 7 days).
-- **Jellyfin sign-in limits**: the app allows 10 Jellyfin sign-in attempts per
-  15 minutes from one client address and 5 failed attempts per 15 minutes for
-  one username. Jellyfin's own lockout still applies, and the app's limits do
-  not prevent it: by default Jellyfin disables a user after 3 failed sign-ins
-  (5 for administrators), configurable per user as "Failed login tries before
-  user is locked out". Anyone who knows a username can still lock that account
-  through the sign-in page; the app's limits only slow password guessing. An
-  administrator re-enables a locked user in the Jellyfin dashboard.
-- **Jellyfin 12**: the app identifies itself in the `Authorization` header,
-  which Jellyfin 12.0 and later require (they ignore the legacy
-  `X-Emby-Authorization` header unless legacy authorization is turned on), and
-  it retries once with the legacy header only if the server answers 400. Each
-  sign-in's Jellyfin session is logged out straight away, because the app
-  keeps only the Jellyfin user ID; a logout that fails or takes longer than 3
-  seconds is logged as `jellyfin.auth.logout_failed` at warn and leaves that
-  session on the server. Earlier releases left one session per member on the
-  Jellyfin server, listed under the client "Plex Wrapped" and the device ID
-  `plex-wrapped-server` (or your `JELLYFIN_DEVICE_ID`); a Jellyfin
-  administrator can delete them in Dashboard → Devices.
-- **Watchlist sync**: turn it on and set the interval in Admin → Settings →
+- **Emails are never shared**: a Plex sign-in or Plex invite whose email
+  another account already holds still goes ahead, without storing the email.
+- **Watchlist sync**: turn it on and set the interval in Admin → Automations →
   Watchlist sync. Each member must also turn it on in the card on their home
   page; nothing syncs while either is off, whoever starts the run. Requests are
   filed as the member's own Overseerr user, matched by Plex account ID, so each
