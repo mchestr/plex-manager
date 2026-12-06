@@ -121,6 +121,11 @@ test.describe('Rewind settings section', () => {
   });
 
   test('disabling People removes it from the heavy member\'s folios', async ({ page, signIn }) => {
+    const fullIssue = `/rewind/${REWIND_YEAR}/read?cut=full`;
+    await signIn(REWIND_MEMBERS.heavy.id);
+    await page.goto(fullIssue);
+    await expect(page.getByTestId('rewind-article-heading-people')).toBeVisible();
+
     await signIn(TEST_USERS.ADMIN.id);
     await page.goto('/admin/rewind/settings');
 
@@ -129,7 +134,7 @@ test.describe('Rewind settings section', () => {
     await saveSettings(page);
 
     await signIn(REWIND_MEMBERS.heavy.id);
-    await page.goto(`/rewind/${REWIND_YEAR}/read`);
+    await page.goto(fullIssue);
     await expect(page.getByTestId('rewind-article-mode')).toBeVisible();
     await expect(page.getByTestId('rewind-article-heading-people')).toHaveCount(0);
 
