@@ -20,6 +20,7 @@ const TABS: { value: Purpose; label: string }[] = [
 ]
 
 interface AiSectionProps {
+  chatgptConnection?: ReactNode
   chat: StoredLLMProvider | null
   wrapped: StoredLLMProvider | null
   judge: StoredLLMProvider | null
@@ -101,7 +102,7 @@ function combineForms(parts: FormPart[], open: Purpose, onOtherTabFailed: (tab: 
  * that must be re-entered blocks Test and Save (SEC-31). The judge's spend
  * cap is not here: the Conversation review section is its one editor.
  */
-export function AiSection({ chat, wrapped, judge, llmDisabled, caps, health, footerMeta }: AiSectionProps) {
+export function AiSection({ chat, wrapped, judge, llmDisabled, caps, health, footerMeta, chatgptConnection }: AiSectionProps) {
   const [tab, setTab] = useState<Purpose>("chat")
   const stored = { chat, wrapped, judge }
   // Above both modes, so a Test from the summary feeds the picker after Edit
@@ -118,7 +119,7 @@ export function AiSection({ chat, wrapped, judge, llmDisabled, caps, health, foo
   /** Each tab's body in one mode; the Admin assistant's carries the spend caps. */
   const panels = (editing: boolean, onReenter?: () => void): Record<Purpose, ReactNode> => {
     const panel = (purpose: Purpose, extra?: ReactNode) => (
-      <LLMProviderPanel purpose={purpose} stored={stored[purpose]} state={forms[purpose]} editing={editing} disabled={form.isPending} onReenter={onReenter} extra={extra} />
+      <LLMProviderPanel chatgptConnection={chatgptConnection} purpose={purpose} stored={stored[purpose]} state={forms[purpose]} editing={editing} disabled={form.isPending} onReenter={onReenter} extra={extra} />
     )
     const spend = editing ? <LlmSpendCapsFields state={spendCaps} disabled={form.isPending} /> : <SpendCapsSummary caps={caps} />
     return { chat: panel("chat", spend), wrapped: panel("wrapped"), judge: panel("judge") }

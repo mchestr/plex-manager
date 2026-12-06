@@ -58,6 +58,8 @@ beforeEach(() => {
   jest.mocked(excludeCleanupItems).mockResolvedValue({ success: true, data: { excluded: 2, rescued: 2, skipped: 0 } })
 })
 
+afterEach(() => jest.restoreAllMocks())
+
 describe("LeavingTable groups and selection", () => {
   it("groups by leave date under rowgroup headers with a group checkbox, 4 rows and Show all", async () => {
     const user = userEvent.setup()
@@ -79,11 +81,12 @@ describe("LeavingTable groups and selection", () => {
   })
 
   it("names the due group as shown above, as a line when the batch holds every due title", () => {
+    jest.spyOn(Date, "now").mockReturnValue(Date.parse("2026-11-08T18:00:00Z"))
     renderTab(leavingData({ groups: [
       { date: "due", count: 6, bytes: String(1240 * GB), inBatch: true, level: "show" },
       { date: "2026-11-19", count: 2, bytes: String(60 * GB), inBatch: false, level: "season" },
     ] }))
-    expect(screen.getByTestId(`${BASE}-above`)).toHaveTextContent(/^Today, Nov \d+: 6 shows, 1\.21 TB\. Shown above\.$/)
+    expect(screen.getByTestId(`${BASE}-above`)).toHaveTextContent(/^Today, Nov 8: 6 shows, 1\.21 TB\. Shown above\.$/)
   })
 
   it("reads the filtered count with its size, the totals row, the rules cell and the statuses", () => {
