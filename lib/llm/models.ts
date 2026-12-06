@@ -111,6 +111,7 @@ export function budgetModelFor(provider: LLMProviderId): string | null {
       return "gpt-6-luna"
     case "anthropic":
       return "claude-haiku-5-5"
+    case "chatgpt":
     case "google":
     case "openai-compatible":
       return null
@@ -167,6 +168,7 @@ export function resolveEffort(info: ModelInfo, effort: EffortLevel): EffortLevel
  * ```
  */
 export function costUsd(info: ModelInfo, usage: TokenUsage, at: Date = new Date()): number {
+  if (info.provider === "chatgpt") return 0
   const rate = priceAt(info, at)
   if (!rate) {
     logger.warn("Unknown model price", { provider: info.provider, model: info.id })
