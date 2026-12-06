@@ -5,6 +5,7 @@ import { z } from "zod"
 import { isConnectionTestBypassed } from "@/lib/connections/connection-test"
 import { serviceErrorMessage, serviceFetch, type ServiceResult } from "@/lib/connections/http"
 import type { LLMProviderId } from "@/lib/llm/model-catalog"
+import { planAccessToken } from "@/lib/llm/chatgpt/session"
 import { listKnownModels, normalizeModelId } from "@/lib/llm/models"
 import { DEFAULT_OPENAI_MODEL, LLM_PROVIDER_LABELS } from "@/lib/llm/provider-presets"
 
@@ -50,6 +51,11 @@ function listRequest({ provider, apiKey, baseUrl }: ProviderModelsConfig): ListR
   const ids = idListSchema.transform((body) => body.data.map((model) => model.id))
   const bearer: Record<string, string> = apiKey ? { Authorization: `Bearer ${apiKey}` } : {}
   switch (provider) {
+    case "chatgpt":
+      return { url: "https://api.openai.com/v1/models", headers: bearer,
+        schema: z.object({ models: z.array(z.object({ slug: z.string(), visibility: z.string() })) })
+          .transform(({ models }) => models.filter((m) => m.visibility === "list").map((m) => m.slug)),
+      }
     case "openai":
       return { url: "https://api.openai.com/v1/models", headers: bearer, schema: ids }
     case "anthropic":
@@ -84,6 +90,10 @@ export async function listProviderModels(
   options: { signal?: AbortSignal } = {}
 ): Promise<ServiceResult<string[]>> {
   if (config.provider === "openai-compatible" && !config.baseUrl) return { ok: false, code: "NETWORK" }
+  if (config.provider === "chatgpt") {
+    try { config = { provider: "chatgpt", apiKey: await planAccessToken() } }
+    catch { return { ok: false, code: "HTTP", status: 401 } }
+  }
   const request = listRequest(config)
   const result = await serviceFetch({
     service: LLM_PROVIDER_LABELS[config.provider],
@@ -98,13 +108,14 @@ export async function listProviderModels(
 
 /** What the bypassed connection test (Jest and the E2E server) reports. */
 function bypassModels(provider: LLMProviderId): string[] {
+  if (provider === "chatgpt") return ["gpt-6.1-sol"]
   if (provider === "openai") return [DEFAULT_OPENAI_MODEL, "gpt-6-sol", "gpt-6-luna"]
   if (provider === "openai-compatible") return ["qwen3.6:27b"]
   return listKnownModels(provider).map((info) => info.id)
 }
 
 function failureMessage(provider: LLMProviderId, failure: Exclude<ServiceResult<string[]>, { ok: true }>): string {
-  if (failure.code === "HTTP" && (failure.status === 401 || failure.status === 403)) return "Invalid API key"
+  if (failure.code === "HTTP" && (failure.status === 401 || failure.status === 403)) return provider === "chatgpt" ? "Reconnect ChatGPT in AI settings and check plan access." : "Invalid API key"
   return serviceErrorMessage(LLM_PROVIDER_LABELS[provider], failure)
 }
 
@@ -114,7 +125,9 @@ export async function loadProviderModels(
 ): Promise<{ success: true; models: string[] } | { success: false; error: string }> {
   if (isConnectionTestBypassed()) return { success: true, models: bypassModels(config.provider) }
   const result = await listProviderModels(config)
-  return result.ok ? { success: true, models: result.data } : { success: false, error: failureMessage(config.provider, result) }
+  if (!result.ok) return { success: false, error: failureMessage(config.provider, result) }
+  if (config.provider === "chatgpt" && !result.data.length) return { success: false, error: "The connected ChatGPT account has no available models." }
+  return { success: true, models: result.data }
 }
 
 /**
@@ -128,7 +141,10 @@ export async function testLLMProviderConnection(
   if (isConnectionTestBypassed()) return { success: true }
   const loaded = await loadProviderModels(config)
   if (!loaded.success) return loaded
-  if (!config.model || options.customModel) return { success: true }
+  if (config.provider === "chatgpt" && config.model && !loaded.models.includes(config.model)) {
+    return { success: false, error: "Choose a model listed by the connected ChatGPT account." }
+  }
+  if (!config.model || (options.customModel && config.provider !== "chatgpt")) return { success: true }
   const wanted = normalizeModelId(config.model)
   if (loaded.models.some((id) => id === config.model || normalizeModelId(id) === wanted)) return { success: true }
   return {

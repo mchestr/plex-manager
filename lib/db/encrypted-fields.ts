@@ -23,6 +23,7 @@ export const ENCRYPTED_FIELDS: Record<string, readonly string[]> = {
   Overseerr: ["apiKey"],
   Sonarr: ["apiKey"],
   Radarr: ["apiKey"],
+  ChatGPTConnection: ["accessToken", "refreshToken"],
   LLMProvider: ["apiKey"],
   LLMUsage: ["prompt", "response"],
   ChatConversation: ["title"],

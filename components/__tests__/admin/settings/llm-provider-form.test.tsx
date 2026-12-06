@@ -50,7 +50,7 @@ const HEALTH = { status: 'ok' as const, code: null, checkedAt: null }
 const CAPS = { perUserUsd: 1, adminUsd: 5, serverUsd: 20 }
 
 function renderSection(wrapped: StoredLLMProvider | null = null, chat: StoredLLMProvider | null = null) {
-  return render(<AiSection chat={chat} wrapped={wrapped} judge={null} llmDisabled={false} caps={CAPS} health={HEALTH} />)
+  return render(<AiSection chatgptConnection={<button type="button">Connect ChatGPT plan</button>} chat={chat} wrapped={wrapped} judge={null} llmDisabled={false} caps={CAPS} health={HEALTH} />)
 }
 
 function setup() {
@@ -406,4 +406,24 @@ describe('AI section, edit mode', () => {
     expect(screen.getByTestId('settings-ai-save')).toBeDisabled()
     expect(screen.getByTestId('settings-ai-unsaved')).toHaveTextContent('Enter the API key to test or save')
   })
+})
+
+it('tests the connected ChatGPT account and saves a listed model without a key or token cap', async () => {
+  mockList.mockResolvedValue({ success: true, data: { models: ['plan-model'], configuredProvider: null, configuredModel: null } })
+  mockSave.mockResolvedValue({ success: true, data: null })
+  const user = await openForm(STORED)
+  expect(screen.queryByRole('button', { name: 'Connect ChatGPT plan' })).not.toBeInTheDocument()
+  await choose(user, 'llm-provider-select', 'chatgpt')
+  expect(screen.getByRole('button', { name: 'Connect ChatGPT plan' })).toBeVisible()
+  expect(screen.queryByTestId('llm-api-key-input')).not.toBeInTheDocument()
+  expect(screen.queryByTestId('llm-max-tokens-input')).not.toBeInTheDocument()
+  await user.click(screen.getByTestId('settings-ai-test'))
+  await waitFor(() => expect(mockList).toHaveBeenCalledWith({ provider: 'chatgpt', purpose: 'wrapped', apiKey: undefined, baseUrl: undefined }))
+  await waitFor(() => expect(screen.getByTestId('settings-ai-test-result')).toHaveTextContent('Connected'))
+  await waitFor(() => expect(screen.getByTestId('llm-model-select')).toBeEnabled())
+  await choose(user, 'llm-model-select', 'plan-model')
+  await user.click(screen.getByTestId('settings-ai-save'))
+  await waitFor(() => expect(mockSave).toHaveBeenCalledWith(expect.objectContaining({
+    provider: 'chatgpt', model: 'plan-model', apiKey: undefined, maxTokens: undefined,
+  })))
 })
