@@ -32,6 +32,7 @@ export const formatModelRef = (ref: ModelRef) => `${ref.provider}:${ref.id}`
  * where the model's own name says who trained it (a local Gemma is Google's).
  */
 export function modelFamily(ref: ModelRef): string {
+  if (ref.provider === "chatgpt") return "openai"
   if (ref.provider !== "openai-compatible") return ref.provider
   const id = normalizeModelId(ref.id)
   if (/^(gpt|o\d)/.test(id)) return "openai"

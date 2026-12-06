@@ -122,6 +122,7 @@ export const ACTION_MODULES: Readonly<Record<string, Record<string, unknown>>> =
  * @internal Read by the catalog test, which checks every file is listed.
  */
 export const EXCLUDED_MODULES: Readonly<Record<string, string>> = {
+  "admin/chatgpt-connection": "binds a browser sign-in to the current admin",
   "admin/api-tokens": "makes and revokes MCP tokens",
   "admin/brand-assets": "takes an uploaded image file",
   "announcements-seen": "records what a browser showed",

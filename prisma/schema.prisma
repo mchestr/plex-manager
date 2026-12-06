@@ -163,6 +163,19 @@ model Radarr {
   @@index([isActive])
 }
 
+// One installation-wide OpenAI connection shared by the web and worker processes.
+model ChatGPTConnection {
+  id           String   @id
+  hostId       String   @default(uuid())
+  revision     Int      @default(0)
+  clientId     String?
+  subject      String?
+  email        String?
+  accessToken  String?
+  refreshToken String?
+  expiresAt    DateTime?
+}
+
 model LLMProvider {
   id          String   @id @default(cuid())
   provider    String // Currently "openai", but extensible for other providers
