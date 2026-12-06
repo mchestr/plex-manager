@@ -7,6 +7,7 @@ import { LLMProviderSummary } from "@/components/admin/settings/llm-provider-sum
 import type { LLMProviderFormState, LLMProviderPurpose, StoredLLMProvider } from "@/hooks/use-llm-provider-form"
 
 interface LLMProviderPanelProps {
+  chatgptConnection?: ReactNode
   purpose: LLMProviderPurpose
   stored: StoredLLMProvider | null
   /** `useLLMProviderForm(stored, purpose)`, held by the AI section above both modes. */
@@ -28,12 +29,12 @@ interface LLMProviderPanelProps {
  * its LLM mode and season budget; the Conversation review tab holds only its
  * provider, since the judge's cap is edited in the Conversation review section.
  */
-export function LLMProviderPanel({ purpose, stored, state, editing, disabled, onReenter = () => {}, extra }: LLMProviderPanelProps) {
+export function LLMProviderPanel({ purpose, stored, state, editing, disabled, onReenter = () => {}, extra, chatgptConnection }: LLMProviderPanelProps) {
   return (
     <>
       {purpose === "wrapped" && <p className="text-label text-muted-foreground">Set the LLM mode and season budget on the Rewind settings tab.</p>}
       {editing ? (
-        <LLMProviderFields purpose={purpose} state={state} disabled={disabled} />
+        <LLMProviderFields chatgptConnection={chatgptConnection} purpose={purpose} state={state} disabled={disabled} />
       ) : (
         <LLMProviderSummary purpose={purpose} stored={stored} onReenter={onReenter} />
       )}

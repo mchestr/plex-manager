@@ -20,6 +20,7 @@ function formatUsd(value: number): string {
 
 /** "$2 / $10 per 1M tokens, as of Oct 17, 2026", or a note when the price is unknown. The picker and the AI section's summary show it. */
 export function priceLabel(info: ModelInfo, at: Date, f: BoundFormat): string {
+  if (info.provider === "chatgpt") return "Uses the connected ChatGPT plan."
   const price = priceAt(info, at)
   if (!price) return "Price unknown, so usage counts as $0."
   return `${formatUsd(price.input)} / ${formatUsd(price.output)} per 1M tokens, as of ${f.dayKey(price.asOf)}`
@@ -68,7 +69,7 @@ export function LLMModelPicker({ provider, model, custom, liveModels, onChange, 
   const ids = !custom && model && !listed.includes(model) ? [model, ...listed] : listed
   const items = [
     ...ids.map((modelId) => ({ value: modelId, label: lookupModel(provider, modelId).displayName })),
-    { value: CUSTOM, label: "Enter a custom model id…" },
+    ...(provider === "chatgpt" ? [] : [{ value: CUSTOM, label: "Enter a custom model id…" }]),
   ]
   const info = model ? lookupModel(provider, model) : null
   const retirement = info ? retirementLabel(info, now, f) : null

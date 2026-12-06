@@ -92,6 +92,8 @@ See [deployment](deployment.md) for an install and [domain move](domain-move.md)
 
 | Variable | Required in production | Default | Description |
 |---|---|---|---|
+| `OPENAI_OAUTH_CLIENT_ID` |  |  | OpenAI client ID approved for ChatGPT plan usage. Required for a public callback at the app URL plus /api/openai/callback. |
+| `OPENAI_OAUTH_CLIENT_SECRET` |  |  | Client secret if the registered OpenAI client uses client_secret_basic. |
 | `DISCORD_BOT_TOKEN` |  |  | Discord bot token, used when none is stored in Admin settings. |
 | `DISCORD_CLIENT_ID` |  |  | Discord application id for the slash-command and metadata scripts. |
 | `NEXT_PUBLIC_DISCORD_CLIENT_ID` |  |  | Discord application id the scripts fall back to. |

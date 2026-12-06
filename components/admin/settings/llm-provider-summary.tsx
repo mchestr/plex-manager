@@ -85,7 +85,7 @@ export function LLMProviderSummary({ purpose, stored, onReenter }: LLMProviderSu
       </SettingsSummaryRow>
       <SettingsSummaryRow label="Model" data-testid={row("model")}>
         {provider && model && info ? (
-          <ModelValue id={model} info={info} custom={!listKnownModels(provider).some((known) => known.id === model)} testId={row("model")} />
+          <ModelValue id={model} info={info} custom={provider !== "chatgpt" && !listKnownModels(provider).some((known) => known.id === model)} testId={row("model")} />
         ) : model ? (
           // A provider this version does not know: the id as saved
           <span className="font-mono break-all">{model}</span>
@@ -98,15 +98,17 @@ export function LLMProviderSummary({ purpose, stored, onReenter }: LLMProviderSu
           {stored.baseUrl || <NotSet />}
         </SettingsSummaryRow>
       )}
-      <SettingsSummaryRow label="API key" wide data-testid={row("api-key")}>
-        <SecretSummary
-          saved={stored.secret}
-          noun="API key"
-          empty={local ? "None (local server)" : undefined}
-          onReenter={onReenter}
-          reenterTestId={row("api-key-reenter")}
-        />
-      </SettingsSummaryRow>
+      {provider !== "chatgpt" && (
+        <SettingsSummaryRow label="API key" wide data-testid={row("api-key")}>
+          <SecretSummary
+            saved={stored.secret}
+            noun="API key"
+            empty={local ? "None (local server)" : undefined}
+            onReenter={onReenter}
+            reenterTestId={row("api-key-reenter")}
+          />
+        </SettingsSummaryRow>
+      )}
       {info?.capabilities.effortLevels && (
         <SettingsSummaryRow label="Effort" data-testid={row("effort")}>
           {stored.effort || <NotSet>Model default</NotSet>}
@@ -117,9 +119,11 @@ export function LLMProviderSummary({ purpose, stored, onReenter }: LLMProviderSu
           {stored.temperature === null ? <NotSet>Model default</NotSet> : f.number(stored.temperature)}
         </SettingsSummaryRow>
       )}
-      <SettingsSummaryRow label="Max tokens" data-testid={row("max-tokens")}>
-        {stored.maxTokens === null ? <NotSet>Default</NotSet> : f.number(stored.maxTokens)}
-      </SettingsSummaryRow>
+      {provider !== "chatgpt" && (
+        <SettingsSummaryRow label="Max tokens" data-testid={row("max-tokens")}>
+          {stored.maxTokens === null ? <NotSet>Default</NotSet> : f.number(stored.maxTokens)}
+        </SettingsSummaryRow>
+      )}
     </SettingsSummary>
   )
 }
