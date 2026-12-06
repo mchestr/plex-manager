@@ -147,6 +147,9 @@
     },
     "next-auth": {
       "nodemailer": "$nodemailer"
+    },
+    "@prisma/config@7.10.1": {
+      "effect": "3.22.6"
     }
   }
 }
