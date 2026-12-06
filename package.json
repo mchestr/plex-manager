@@ -56,7 +56,7 @@
     "build:discord-scripts": "esbuild scripts/register-discord-commands.ts scripts/register-discord-metadata.ts --bundle --platform=node --target=node24 --format=cjs --outdir=scripts/dist --out-extension:.js=.cjs --tsconfig=tsconfig.scripts.json --conditions=react-server --external:discord.js --log-level=warning"
   },
   "dependencies": {
-    "@ai-sdk/anthropic": "4.0.94",
+    "@ai-sdk/anthropic": "4.0.115",
     "@ai-sdk/google": "4.0.132",
     "@ai-sdk/openai": "4.0.129",
     "@ai-sdk/openai-compatible": "3.0.99",
