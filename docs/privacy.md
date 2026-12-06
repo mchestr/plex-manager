@@ -178,6 +178,7 @@ These hold configuration, credentials for the services the app talks to, cached 
 | `Overseerr` | URL and API key | `apiKey` |
 | `Sonarr` | URL and API key | `apiKey` |
 | `Radarr` | URL and API key | `apiKey` |
+| `ChatGPTConnection` | installation host ID, OpenAI client and account identifiers, email, token expiry and renewal credentials. Disconnecting clears the account details and tokens and attempts to revoke the grant at OpenAI. | `accessToken`, `refreshToken` |
 | `LLMProvider` | provider, model and API key | `apiKey` |
 | `McpServer` | name, URL, auth header name and value, and the tools the admin turned on | `authHeaderSecret` |
 | `KnowledgeSource` | name, GitHub repository, branch, folder and an optional GitHub token | `token` |
