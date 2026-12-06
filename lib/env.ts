@@ -74,6 +74,8 @@ export const envSchema = z.object({
     requiredInProduction: true,
     example: "",
   }),
+  OPENAI_OAUTH_CLIENT_ID: text("Registered OpenAI client for hosted ChatGPT plan usage. Self-hosted loopback sign-in registers the install automatically when unset.", { group: "Integrations" }),
+  OPENAI_OAUTH_CLIENT_SECRET: text("Client secret if the registered OpenAI client uses client_secret_basic.", { group: "Integrations" }),
   PLEX_CLIENT_IDENTIFIER: text("Unique id this install reports to Plex: openssl rand -hex 16. Keep it stable.", {
     group: "Core",
     requiredInProduction: true,

@@ -70,7 +70,12 @@ export function LLMProviderFields({ purpose, state, disabled = false }: LLMProvi
           testId="llm-provider-select"
         />
       </FormField>
-      <FormField name={`${idPrefix}-model`} label="Model" error={errors.model}>
+      <FormField
+        name={`${idPrefix}-model`}
+        label="Model"
+        error={errors.model}
+        description={form.provider === "chatgpt" ? "Test the connection to list models on the connected ChatGPT plan." : undefined}
+      >
         <LLMModelPicker
           provider={form.provider}
           model={form.model}
@@ -91,25 +96,27 @@ export function LLMProviderFields({ purpose, state, disabled = false }: LLMProvi
           <LLMBaseUrlField value={form.baseUrl} onChange={state.changeBaseUrl} disabled={busy} />
         </FormField>
       )}
-      <FormField
-        name={`${idPrefix}-api-key`}
-        label="API key"
-        optional={form.provider === "openai-compatible"}
-        description={form.provider === "openai-compatible" && !state.savedKey ? "Optional for a local server." : undefined}
-        error={errors.apiKey}
-        className="md:col-span-2"
-      >
-        <SecretInput
-          value={form.apiKey}
-          onValueChange={(apiKey) => update({ apiKey })}
-          saved={state.savedKey}
-          currentOrigin={state.currentOrigin}
-          placeholder="Enter the API key"
-          required={!state.keyOptional}
-          disabled={busy}
-          data-testid="llm-api-key-input"
-        />
-      </FormField>
+      {form.provider !== "chatgpt" && (
+        <FormField
+          name={`${idPrefix}-api-key`}
+          label="API key"
+          optional={form.provider === "openai-compatible"}
+          description={form.provider === "openai-compatible" && !state.savedKey ? "Optional for a local server." : undefined}
+          error={errors.apiKey}
+          className="md:col-span-2"
+        >
+          <SecretInput
+            value={form.apiKey}
+            onValueChange={(apiKey) => update({ apiKey })}
+            saved={state.savedKey}
+            currentOrigin={state.currentOrigin}
+            placeholder="Enter the API key"
+            required={!state.keyOptional}
+            disabled={busy}
+            data-testid="llm-api-key-input"
+          />
+        </FormField>
+      )}
       {effortLevels && (
         <FormField name={`${idPrefix}-effort`} label="Effort">
           <OptionSelect
@@ -136,19 +143,21 @@ export function LLMProviderFields({ purpose, state, disabled = false }: LLMProvi
           />
         </FormField>
       )}
-      <FormField name={`${idPrefix}-max-tokens`} label="Max tokens" optional description="From 1 to 100,000.">
-        <Input
-          type="number"
-          min="1"
-          max="100000"
-          step="1"
-          value={form.maxTokens}
-          onValueChange={(maxTokens) => update({ maxTokens })}
-          placeholder="Default"
-          disabled={busy}
-          data-testid="llm-max-tokens-input"
-        />
-      </FormField>
+      {form.provider !== "chatgpt" && (
+        <FormField name={`${idPrefix}-max-tokens`} label="Max tokens" optional description="From 1 to 100,000.">
+          <Input
+            type="number"
+            min="1"
+            max="100000"
+            step="1"
+            value={form.maxTokens}
+            onValueChange={(maxTokens) => update({ maxTokens })}
+            placeholder="Default"
+            disabled={busy}
+            data-testid="llm-max-tokens-input"
+          />
+        </FormField>
+      )}
     </div>
   )
 }

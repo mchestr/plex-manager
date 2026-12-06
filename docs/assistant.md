@@ -206,3 +206,13 @@ The read limiter (at most 8 `SKILL.md` reads at once), the remembered failures
 (a rate limit for a minute, a failed catalogue load for 30 seconds) and the
 shared in-flight reads are per process, like the caches: one set per web
 container.
+
+## Use a ChatGPT plan
+
+In **Admin → AI → Settings**, choose **Continue with ChatGPT**. Connect an eligible account and grant Plex Manager permission to use its plan. This account supplies the allowance for every feature you assign to it, including member requests and background jobs.
+
+For an open-source self-hosted installation, OpenAI returns the browser to `http://127.0.0.1:1455/api/openai/callback`. Before starting, forward that port on the computer running your browser to the web process. For example, if Plex Manager listens on port 3000 on a remote host, run `ssh -N -L 1455:127.0.0.1:3000 your-server`. For Kubernetes, use `kubectl port-forward service/<web-service> 1455:<service-port>`. Leave the forward running through sign-in. Plex Manager returns you to its configured public origin to finish linking your admin session.
+
+Hosted deployments with OpenAI approval for plan usage can set `OPENAI_OAUTH_CLIENT_ID` and register the exact callback `https://<plex-manager-host>/api/openai/callback`. Set `OPENAI_OAUTH_CLIENT_SECRET` if the issued client uses confidential client authentication. This mode returns directly to the site. Both modes require a configured Plex Manager encryption key. [OpenAI sign-in and eligibility](https://developers.openai.com/siwc/quickstart)
+
+Edit **AI provider**, choose the feature and select **OpenAI (ChatGPT plan)**. **Test connection** loads the models available to the connected account. Choose one and save. Token counts appear in usage history. The app records zero metered API spend for plan requests, so its dollar caps do not limit plan consumption. Manage allowances and credits in ChatGPT settings. Disconnecting stops subsequent plan requests for all three features. To switch accounts, disconnect first.

@@ -18,6 +18,10 @@ import { getAssistantSources, type AssistantSources } from "@/lib/data/assistant
 import { getSettingsAuditMeta } from "@/lib/settings/audit-meta"
 import { getSettingsHealth } from "@/lib/settings/connection-health"
 
+jest.mock("@/lib/prisma", () => require("@/__tests__/helpers/prisma-mock").prismaModule)
+jest.mock("@/components/admin/settings/chatgpt-connection", () => ({ ChatGPTConnection: () => null }))
+const pageProps = { params: Promise.resolve({}), searchParams: Promise.resolve({}) }
+
 jest.mock("next/server", () => ({ ...jest.requireActual("next/server"), connection: jest.fn().mockResolvedValue(undefined) }))
 jest.mock("@/lib/admin", () => ({ assertAdmin: jest.fn() }))
 jest.mock("@/lib/data/admin-settings", () => ({ getAdminSettings: jest.fn() }))
@@ -69,7 +73,7 @@ beforeEach(() => {
 })
 
 async function renderPage() {
-  render(await AiSettingsPage())
+  render(await AiSettingsPage(pageProps))
 }
 
 describe("AI settings page", () => {
@@ -80,7 +84,7 @@ describe("AI settings page", () => {
   it("checks for an admin before reading anything", async () => {
     jest.mocked(assertAdmin).mockRejectedValue(Object.assign(new Error("Admin access required"), { digest: "PM_FORBIDDEN" }))
 
-    await expect(AiSettingsPage()).rejects.toMatchObject({ digest: "PM_FORBIDDEN" })
+    await expect(AiSettingsPage(pageProps)).rejects.toMatchObject({ digest: "PM_FORBIDDEN" })
     expect(getAdminSettings).not.toHaveBeenCalled()
     expect(getAssistantSources).not.toHaveBeenCalled()
   })

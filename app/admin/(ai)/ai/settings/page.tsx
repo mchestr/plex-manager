@@ -1,6 +1,7 @@
 import type { Metadata } from "next"
 import { connection } from "next/server"
 
+import { ChatGPTConnection } from "@/components/admin/settings/chatgpt-connection"
 import { LastSaved } from "@/components/admin/settings/last-saved"
 import { AiSection } from "@/components/admin/settings/sections/ai-section"
 import { AssistantSection } from "@/components/admin/settings/sections/assistant-section"
@@ -9,6 +10,9 @@ import { PageHeader } from "@/components/ui/page-header"
 import { assertAdmin } from "@/lib/admin"
 import { getAdminSettings } from "@/lib/data/admin-settings"
 import { getAssistantSources } from "@/lib/data/assistant-sources"
+import { getEnv } from "@/lib/env"
+import { CONNECTION_ID } from "@/lib/llm/chatgpt/oauth"
+import { prisma } from "@/lib/prisma"
 import { getSettingsAuditMeta } from "@/lib/settings/audit-meta"
 import { getSettingsHealth } from "@/lib/settings/connection-health"
 
@@ -19,15 +23,17 @@ export const metadata: Metadata = { title: "AI settings" }
  * conversation review, and the assistant's sources, moved here from the
  * settings page's AI group with the same props.
  */
-export default async function AiSettingsPage() {
+export default async function AiSettingsPage({ searchParams }: PageProps<"/admin/ai/settings">) {
   await assertAdmin()
   // The health check reads the clock: render per request, never at build
   await connection()
-  const [settings, health, audit, assistantSources] = await Promise.all([
+  const [settings, health, audit, assistantSources, plan, params] = await Promise.all([
     getAdminSettings(),
     getSettingsHealth(),
     getSettingsAuditMeta(),
     getAssistantSources(),
+    prisma.chatGPTConnection.findUnique({ where: { id: CONNECTION_ID }, select: { email: true, expiresAt: true, subject: true } }),
+    searchParams,
   ])
   // Nothing before a first save, so a read-only section shows no empty footer
   const saved = (id: keyof typeof audit) => audit[id] && <LastSaved id={id} meta={audit[id]} />
@@ -35,6 +41,13 @@ export default async function AiSettingsPage() {
   return (
     <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-6 md:px-6">
       <PageHeader title="AI settings" data-testid="admin-ai-settings-header" />
+      <ChatGPTConnection
+        connected={Boolean(plan?.expiresAt)}
+        hasRegistration={Boolean(plan?.subject)}
+        email={plan?.email ?? null}
+        loopback={!getEnv().OPENAI_OAUTH_CLIENT_ID}
+        result={typeof params.chatgpt === "string" ? params.chatgpt : undefined}
+      />
       <AiSection
         chat={settings.chatLLMProvider}
         wrapped={settings.wrappedLLMProvider}

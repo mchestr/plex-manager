@@ -14,7 +14,7 @@
  * @module lib/llm/model-catalog
  */
 
-export type LLMProviderId = "openai" | "anthropic" | "google" | "openai-compatible"
+export type LLMProviderId = "openai" | "chatgpt" | "anthropic" | "google" | "openai-compatible"
 
 export type EffortLevel = "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max"
 
