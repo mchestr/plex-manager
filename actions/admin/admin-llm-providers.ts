@@ -132,7 +132,9 @@ async function updateLLMProviderForPurpose(
   const baseUrl = baseUrlFor(provider, input.baseUrl)
   const stored = await activeProvider(purpose)
   const submittedKey = input.apiKey?.trim()
-  const apiKey = submittedKey || reusableKey(stored, provider, baseUrl) || (provider === "openai-compatible" ? undefined : "")
+  const apiKey = provider === "chatgpt"
+    ? undefined
+    : submittedKey || reusableKey(stored, provider, baseUrl) || (provider === "openai-compatible" ? undefined : "")
 
   const parsed = llmProviderSchema.safeParse({ ...input, apiKey, baseUrl })
   if (!parsed.success) {
@@ -167,7 +169,7 @@ async function updateLLMProviderForPurpose(
   const settings = {
     effort: capabilities.effortLevels && validated.effort ? validated.effort : null,
     temperature: capabilities.samplingParams ? (validated.temperature ?? null) : null,
-    maxTokens: validated.maxTokens ?? null,
+    maxTokens: validated.provider === "chatgpt" ? null : validated.maxTokens ?? null,
   }
   const storedKey = validated.apiKey ?? ""
 
@@ -261,7 +263,7 @@ export const listLLMModels = adminAction({
       if (!baseUrl || normalizeBaseUrl(baseUrl) === null) return fail("VALIDATION", "Enter a valid base URL first")
     }
     const apiKey = input.apiKey?.trim() || reusableKey(stored, provider, baseUrl)
-    if (!apiKey && provider !== "openai-compatible") return fail("VALIDATION", "Enter the API key first")
+    if (!apiKey && provider !== "chatgpt" && provider !== "openai-compatible") return fail("VALIDATION", "Enter the API key first")
 
     const parsedProvider = z.enum(LLM_PROVIDER_IDS).parse(provider)
     const loaded = await loadProviderModels({ provider: parsedProvider, apiKey, baseUrl })
