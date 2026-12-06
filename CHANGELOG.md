@@ -19,6 +19,34 @@ in `changelog.d/`. A pull request that touches `prisma/migrations/**`,
 the `breaking` label, must add one (the Changelog check); the `no-changelog`
 label skips it.
 
+## [0.13.1] - 2026-12-05
+
+### Upgrade notes
+
+- Take a `pg_dump -Fc` before you start the new release.
+- Hosted ChatGPT sign-in uses the public app URL and its configured port. Register the callback shown in AI settings with OpenAI and set `OPENAI_OAUTH_CLIENT_ID` before connecting a hosted account.
+
+### Changed
+
+- Select **OpenAI (ChatGPT plan)** in a feature’s AI provider dropdown to connect or manage the shared account.
+
+## [0.13.0] - 2026-12-05
+
+### Upgrade notes
+
+- Take a `pg_dump -Fc` before you start the new release.
+- **New tables:** the release adds database tables for media cleanup. Media cleanup is off after the upgrade, and nothing is deleted until an admin turns it on and turns a rule on.
+- **Kometa with `delete_collections: { configured: false }`:** add `managed: true` beside it. Without it, Kometa deletes the Leaving soon collections every run. plex-manager makes them again within the hour and shows a warning.
+- **Same paths:** Plex and Radarr or Sonarr must see media at the same paths. Titles whose files are outside the Radarr or Sonarr folders are never deleted.
+
+### Added
+
+- Admins can connect ChatGPT in AI settings and use their plan for the assistant, Rewind, or conversation review.
+- **Media cleanup** (Admin > Automations > Media cleanup): rules that find media nobody watches, a live preview with a reason for every title, and ten recipes to start from. A rule starts in Dry run and changes nothing until you turn it on.
+- **Leaving soon:** matches wait for a grace period in a Plex collection on Home and on a new member page. Members can keep a title there. Then Radarr or Sonarr deletes them, inside a daily budget, after a fresh check for plays, Keeps and requests.
+- **Protections, review and history:** global protections, admin exclusions, Review first batches and run history with audit rows. MCP tools to read cleanup state and change rules. Turning a rule on and approving deletions stay in the admin UI.
+- **Members:** a Leaving soon page, a Home row and a Keeps list on Account.
+
 ## [0.12.0] - 2026-11-09
 
 ### Upgrade notes
@@ -412,6 +440,8 @@ The Phase 0 safety fixes of the 2026 refresh (#321) and the 2026-07 Discord enha
 - No account linking by email; the Jellyfin sign-in toggle is enforced; share routes serve a share-safe projection; a failed Tautulli match no longer shows emails; a Redis-backed rate limiter keys on the trusted proxy hop; generation is single-flight and rate-limited; the poster proxy checks access; `plexAuthToken` no longer reaches the admin browser.
 - The Discord bot no longer uses the Message Content intent, keeps its token encrypted in the database, and scrubs personal fields before the LLM.
 
+[0.13.1]: https://github.com/mchestr/plex-manager/releases/tag/v0.13.1
+[0.13.0]: https://github.com/mchestr/plex-manager/releases/tag/v0.13.0
 [0.12.0]: https://github.com/mchestr/plex-manager/releases/tag/v0.12.0
 [0.11.0]: https://github.com/mchestr/plex-manager/releases/tag/v0.11.0
 [0.10.0]: https://github.com/mchestr/plex-manager/releases/tag/v0.10.0

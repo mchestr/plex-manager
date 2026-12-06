@@ -7,6 +7,7 @@ import { createOpenAICompatible } from "@ai-sdk/openai-compatible"
 import type { LanguageModel } from "ai"
 
 import type { LLMProvider } from "@/lib/generated/prisma/client"
+import { chatGPTModel } from "@/lib/llm/chatgpt/model"
 import { lookupModel, type ModelInfo } from "@/lib/llm/models"
 import { isLLMProviderId } from "@/lib/llm/provider-presets"
 import { prisma } from "@/lib/prisma"
@@ -32,6 +33,8 @@ type ModelFactory = (modelId: string) => LanguageModel
 
 function createFactory(row: LLMProvider): ModelFactory {
   switch (row.provider) {
+    case "chatgpt":
+      return chatGPTModel
     case "openai":
       // The OpenAI provider builds Responses API models by default
       return createOpenAI({ apiKey: row.apiKey })

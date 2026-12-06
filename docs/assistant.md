@@ -206,3 +206,11 @@ The read limiter (at most 8 `SKILL.md` reads at once), the remembered failures
 (a rate limit for a minute, a failed catalogue load for 30 seconds) and the
 shared in-flight reads are per process, like the caches: one set per web
 container.
+
+## Use a ChatGPT plan
+
+In **Admin → AI → Settings → AI provider**, choose a feature tab, click **Edit**, and select **OpenAI (ChatGPT plan)** in the provider dropdown. The connection controls appear with that feature's model settings. The account supplies the allowance for all features you assign to it, including member requests and background jobs.
+
+On a deployed server, set `NEXT_PUBLIC_APP_URL` to the site's public HTTPS URL (`NEXTAUTH_URL` is the fallback). Register the exact callback URL shown in the provider settings, such as `https://plex.example.org/api/openai/callback`, with an OpenAI client approved for ChatGPT plan usage. Set `OPENAI_OAUTH_CLIENT_ID` and, if the client uses confidential authentication, `OPENAI_OAUTH_CLIENT_SECRET`. A local development server using HTTP on 127.0.0.1 or localhost can use OpenAI's dynamic registration at its configured port. All connections require a Plex Manager encryption key. If switching from an existing local registration to a registered hosted client, disconnect the old account before signing in again. [OpenAI registration](https://developers.openai.com/siwc/token-sharing-open-source/sign-in)
+
+Choose **Continue with ChatGPT** and grant plan access in the new tab. Return to the original provider editor. **Test connection** loads the models available to the connected account. Choose one and save. Token counts appear in usage history. The app records zero metered API spend for plan requests, so its dollar caps do not limit plan consumption. Manage allowances and credits in ChatGPT settings. Disconnecting stops subsequent plan requests for all three features. To switch accounts, disconnect first.
