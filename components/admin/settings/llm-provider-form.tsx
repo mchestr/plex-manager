@@ -1,5 +1,6 @@
 "use client"
 
+import type { ReactNode } from "react"
 import { LLMBaseUrlField } from "@/components/admin/settings/llm-base-url-field"
 import { LLMModelPicker } from "@/components/admin/settings/llm-model-picker"
 import { FormField } from "@/components/ui/form-field"
@@ -39,6 +40,7 @@ function OptionSelect<T extends string>({ items, value, onChange, disabled, test
 }
 
 interface LLMProviderFieldsProps {
+  chatgptConnection?: ReactNode
   purpose: LLMProviderPurpose
   /** `useLLMProviderForm(stored, purpose)`, held by the AI section. */
   state: LLMProviderFormState
@@ -54,7 +56,7 @@ interface LLMProviderFieldsProps {
  * and only the settings the model supports. The AI section's footer tests
  * and saves them.
  */
-export function LLMProviderFields({ purpose, state, disabled = false }: LLMProviderFieldsProps) {
+export function LLMProviderFields({ purpose, state, disabled = false, chatgptConnection }: LLMProviderFieldsProps) {
   const { form, update, effortLevels, errors } = state
   const busy = state.busy || disabled
   const idPrefix = `llm-${purpose}`
@@ -85,6 +87,7 @@ export function LLMProviderFields({ purpose, state, disabled = false }: LLMProvi
           disabled={busy}
         />
       </FormField>
+      {form.provider === "chatgpt" && chatgptConnection}
       {form.provider === "openai-compatible" && (
         <FormField
           name={`${idPrefix}-base-url`}

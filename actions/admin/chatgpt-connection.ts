@@ -8,7 +8,7 @@ import { z } from "zod"
 import { adminAction } from "@/lib/actions/define-action"
 import { fail, ok } from "@/lib/actions/result"
 import { getBaseUrl, getEnv } from "@/lib/env"
-import { CONNECTION_ID, COOKIE, startAuthorization } from "@/lib/llm/chatgpt/oauth"
+import { CONNECTION_ID, COOKIE, getChatGPTCallback, startAuthorization } from "@/lib/llm/chatgpt/oauth"
 import { disconnectPlan } from "@/lib/llm/chatgpt/session"
 import { prisma } from "@/lib/prisma"
 import { AuditEventType, logAuditEvent } from "@/lib/security/audit-log"
@@ -22,13 +22,15 @@ export const connectChatGPT = adminAction({
     const secret = getEnv().NEXTAUTH_SECRET
     if (!secret || !isEncryptionConfigured())
       return fail("VALIDATION", "Configure encryption for stored credentials before connecting ChatGPT.")
+    const callback = getChatGPTCallback()
+    if (callback.error !== null) return fail("VALIDATION", callback.error)
     const row = await prisma.chatGPTConnection.upsert({
       where: { id: CONNECTION_ID },
       create: { id: CONNECTION_ID },
       update: {},
       select: { clientId: true, hostId: true, revision: true },
     })
-    const { url, pending } = startAuthorization(userId, row)
+    const { url, pending } = startAuthorization(userId, row, callback.redirectUri)
     const maxAge = 600
     const value = await encode({ token: { ...pending, isAdmin: false }, secret, salt: COOKIE, maxAge })
     const jar = await cookies()

@@ -9,7 +9,8 @@ import { redeemCode, startAuthorization } from "@/lib/llm/chatgpt/oauth"
 const issuer = "https://auth.openai.com"
 const clientId = "oaiapp_test"
 const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 })
-const { pending } = startAuthorization("admin", { clientId: null, revision: 0, hostId: "host" })
+const redirectUri = "https://plex.example:8443/api/openai/callback"
+const { pending } = startAuthorization("admin", { clientId, revision: 0, hostId: "host" }, redirectUri)
 let nonce = pending.nonce
 let scope = "resource.invoke chatgpt.tokens.use.direct"
 let exchange = new URLSearchParams()
@@ -70,7 +71,7 @@ it("exchanges with the issued client and PKCE verifier and verifies the signed i
     grant_type: "authorization_code",
     code_verifier: pending.verifier,
     resource: "https://api.openai.com/v1",
-    redirect_uri: pending.redirectUri,
+    redirect_uri: redirectUri,
   })
 })
 
