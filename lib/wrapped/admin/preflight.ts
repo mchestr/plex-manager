@@ -17,6 +17,7 @@ import "server-only"
 
 import { entitledUserWhere } from "@/lib/access"
 import { getTautulliInfo } from "@/lib/connections/tautulli"
+import { CONNECTION_ID } from "@/lib/llm/chatgpt/oauth"
 import { lookupModel } from "@/lib/llm/models"
 import { isLLMProviderId } from "@/lib/llm/provider-presets"
 import { frozenModelFor, lockedModelLabel, REWIND_LOCK } from "@/lib/wrapped/freeze/lock"
@@ -113,6 +114,11 @@ async function llmRow(config: { llmDisabled: boolean; rewindLlmMode: string } | 
     return { id: "llm", label, status: "degraded", detail: "No AI provider set up" }
   }
   const info = lookupModel(frozen.provider, frozen.model)
+  if (info.provider === "chatgpt") {
+    const plan = await prisma.chatGPTConnection.findUnique({ where: { id: CONNECTION_ID }, select: { expiresAt: true } })
+    return plan?.expiresAt ? { id: "llm", label, status: "ok", detail: `${info.displayName} uses the connected ChatGPT plan` }
+      : { id: "llm", label, status: "incomplete", detail: "Connect ChatGPT in AI settings" }
+  }
   if (!info.pricing) {
     return { id: "llm", label, status: "incomplete", detail: `${info.displayName} has no known price, so the budget cap can't count it` }
   }
