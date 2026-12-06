@@ -81,7 +81,7 @@ async function openThrottled(page: Page): Promise<void> {
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
   await installProbe(page);
-  await openStage(page);
+  await openStage(page, { cut: 'full' });
   await page.waitForLoadState('networkidle');
   await page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== 'running'));
 }

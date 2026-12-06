@@ -118,7 +118,7 @@ test.describe('Admin Rewind preview', () => {
     await expect(stage).toHaveAttribute('data-fitted');
     await stage.focus();
     await adminPage.keyboard.press('End');
-    await adminPage.getByTestId('rewind-back-cover-share').click();
+    await adminPage.locator('[data-testid="rewind-share-poster"]:visible, [data-testid="rewind-spread-share"]:visible').click();
 
     await expect(adminPage.getByTestId('rewind-share-off')).toContainText('Sharing is off in this preview.');
     // Someone else's Rewind: no link to the admin's own.

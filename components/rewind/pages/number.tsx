@@ -12,9 +12,9 @@ import { yearDays } from "@/lib/rewind/viz/soundtrack"
 import { compareSummary, monthsAhead, soundtrackCompare } from "@/lib/rewind/viz/soundtrack-compare"
 import { headline } from "@/lib/wrapped/copy/templates"
 
-import { CopyText } from "./copy-text"
 import { FittedLines } from "./fitted-lines"
-import { deckText, type IssueContext, type PageProps } from "./issue-context"
+import type { IssueContext, PageProps } from "./issue-context"
+import { PageDeck } from "./page-deck"
 import { NumberSplit } from "./number-split"
 import { SoundtrackStrip } from "./soundtrack-strip"
 import { axes, MEASURE, u, ut } from "./units"
@@ -107,9 +107,7 @@ export function NumberPage({ data, issue }: PageProps<NumberData>) {
           {!finalCut && <span>months of {issue.year - 1}</span>}
         </p>
       )}
-      <p style={{ fontSize: u(18.5), lineHeight: 1.3, marginTop: u(14) }}>
-        <CopyText text={deckText(issue, "number")} source={facts} />
-      </p>
+      <PageDeck issue={issue} slot="number" style={{ fontSize: u(18.5), lineHeight: 1.3, marginTop: u(14) }} />
       <NumberSplit facts={facts} />
       {counts.length > 0 && (
         <dl className="rw-fade grid border-t-[1.5px] border-current" style={{ gridTemplateColumns: `repeat(${counts.length}, 1fr)`, marginTop: u(12) }}>

@@ -36,6 +36,7 @@ interface OpenOptions {
   /** Below the 0.8 scale floor the article offer opens: `'story'` (the default) plays the story, `'leave'` keeps the sheet. */
   offer?: 'story' | 'leave';
   query?: string;
+  cut?: 'full' | 'pocket';
   /**
    * Lets a page under a paused fake clock (`makeDeterministic`) finish
    * loading: React reveals the streamed page on a timer, which never fires
@@ -46,7 +47,9 @@ interface OpenOptions {
 
 /** Opens `/rewind/<year>` and waits for the stage. Returns whether the article offer opened. */
 export async function openStage(page: Page, options: OpenOptions = {}): Promise<boolean> {
-  await page.goto(`/rewind/${REWIND_YEAR}${options.query ?? ''}`);
+  const query = new URLSearchParams(options.query);
+  if (options.cut) query.set('cut', options.cut);
+  await page.goto(`/rewind/${REWIND_YEAR}${query.size ? `?${query}` : ''}`);
   await options.settle?.(page);
   const stage = page.getByTestId('rewind-stage');
   await expect(stage).toBeVisible({ timeout: WAIT_TIMEOUTS.EXTENDED_OPERATION });
@@ -66,8 +69,7 @@ export async function openStage(page: Page, options: OpenOptions = {}): Promise<
 }
 
 /**
- * Chooses the cut on the cover with Enter (the full issue, or the pocket
- * edition when it is the only cut). The keyboard reaches the choice at every
+ * Opens the currently selected cut with Enter (Pocket on a fresh visit). The keyboard reaches the choice at every
  * size, where a pill may sit under the chrome on the smallest phones.
  */
 export async function chooseCut(page: Page): Promise<void> {

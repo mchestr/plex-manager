@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useSyncExternalStore } from "react"
+import { useCallback, useState, useSyncExternalStore } from "react"
 
 import type { Cut } from "@/lib/rewind/editions"
 
@@ -22,9 +22,9 @@ function readCut(year: number): Cut {
   const chosen = unsaved.get(year)
   if (chosen) return chosen
   try {
-    return window.sessionStorage.getItem(cutKey(year)) === "pocket" ? "pocket" : "full"
+    return window.sessionStorage.getItem(cutKey(year)) === "full" ? "full" : "pocket"
   } catch {
-    return "full"
+    return "pocket"
   }
 }
 
@@ -40,14 +40,19 @@ function writeCut(year: number, cut: Cut) {
 
 /**
  * The cut the member chose on the cover, kept in `sessionStorage` under
- * `rewind:cut:<year>`. The server render and hydration read `full`.
+ * `rewind:cut:<year>`. The server render and hydration read `pocket`.
  */
-export function useStoryCut(year: number): [Cut, (cut: Cut) => void] {
+export function useStoryCut(year: number, initialCut?: Cut): [Cut, (cut: Cut) => void] {
+  // A direct article-to-story link carries its cut across the server render.
+  const [linkedCut, setLinkedCut] = useState(initialCut)
   const cut = useSyncExternalStore(
     subscribe,
     () => readCut(year),
-    () => "full" as const
+    () => "pocket" as const
   )
-  const choose = useCallback((next: Cut) => writeCut(year, next), [year])
-  return [cut, choose]
+  const choose = useCallback((next: Cut) => {
+    setLinkedCut(undefined)
+    writeCut(year, next)
+  }, [year])
+  return [linkedCut ?? cut, choose]
 }

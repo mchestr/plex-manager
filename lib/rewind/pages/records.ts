@@ -78,22 +78,33 @@ function qualifies(cell: RecordCell, facts: RewindFactsV3, pausedMinutes: number
   }
 }
 
+/** Ratio to a known, positive server median; zero when the comparison is unavailable. */
+function recordRatio(cell: RecordCell, facts: RewindFactsV3, pausedMinutes: number | null): number {
+  const measure = MEASURES[cell]
+  if (!measure) return 0
+  const median = num(facts, measure.median)
+  const value = cell === "paused" ? (pausedMinutes ?? 0) : num(facts, measure.value)
+  return median > 0 ? value / median : 0
+}
+
+/** Pocket features a stamped personal best only when it reaches twice the server median. */
+export function standoutRecord(data: unknown, facts: RewindFactsV3): boolean {
+  const parsed = RecordsDataSchema.safeParse(data)
+  return parsed.success && parsed.data.stamp !== null && recordRatio(parsed.data.stamp, facts, parsed.data.pausedMinutes) >= 2
+}
+
 /** The cell furthest above its median, or null when none is above it or the server has no medians. */
 function stampOf(cells: readonly RecordCell[], facts: RewindFactsV3, pausedMinutes: number | null): RecordCell | null {
   let best: { cell: RecordCell; ratio: number } | null = null
   for (const cell of cells) {
-    const measure = MEASURES[cell]
-    const median = measure ? num(facts, measure.median) : 0
-    if (!measure || median <= 0) continue
-    const value = cell === "paused" ? (pausedMinutes ?? 0) : num(facts, measure.value)
-    const ratio = value / median
+    const ratio = recordRatio(cell, facts, pausedMinutes)
     if (ratio > 1 && (!best || ratio > best.ratio)) best = { cell, ratio }
   }
   return best?.cell ?? null
 }
 
 /** The facts each cell prints, so the article's deck never repeats one. */
-const CELL_FACTS: Record<RecordCell, FactId[]> = {
+export const CELL_FACTS: Record<RecordCell, FactId[]> = {
   binge: ["records.longestBinge.episodes", "records.longestBinge.title"],
   day: ["records.mostEpisodesDay"],
   week: ["days.biggestWeek", "days.biggestWeek.from"],
@@ -165,10 +176,10 @@ export const recordsPage: PageDefinition<RecordsData> = {
   // The box score as number, then what it counts, the way the page reads.
   article: (data, facts, ctx) => [
     heading(headline("records", facts), facts),
-    ...deckBlock(pageDeck(ctx, facts, "records"), facts, data.cells.flatMap((cell) => CELL_FACTS[cell])),
+    ...(ctx.cut === "pocket" ? [] : deckBlock(pageDeck(ctx, facts, "records"), facts, data.cells.flatMap((cell) => CELL_FACTS[cell]))),
     {
       kind: "definitionList",
-      entries: data.cells.map((cell) => {
+      entries: (ctx.cut === "pocket" && data.stamp ? [data.stamp] : data.cells).map((cell) => {
         const { numeral, label } = recordCell(cell, data, facts)
         return { term: numeral, detail: plain(label.map((part) => part.text).join("")) }
       }),

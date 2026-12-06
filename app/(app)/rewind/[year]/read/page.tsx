@@ -11,7 +11,7 @@ import { articleSections } from "@/lib/rewind/article/sections"
 import { volumeLine } from "@/lib/rewind/pages/facts"
 import { safeReturnPath } from "@/lib/rewind/return-to"
 import { pageMetrics } from "@/lib/rewind/typeset/metrics"
-import { validatePagesOnRead } from "@/lib/rewind/select-pages"
+import { selectedCut, type Cut } from "@/lib/rewind/editions"
 import { loadRewindYearView } from "@/lib/rewind/year-view"
 import { getAppSettings } from "@/lib/settings/app-settings"
 import { NO_SCRIPT_STREAM } from "@/lib/ui/no-script-stream"
@@ -29,7 +29,6 @@ const DisabledPagesSchema = z.array(z.string()).catch([])
 
 // The story's skeleton sits in `[year]/(story)/`, so this route has no second
 // Suspense boundary and NO_SCRIPT_STREAM shows the whole article without JavaScript.
-
 
 /** "{server name} Rewind {year}, article", absolute: the root template would add the server name again. */
 export async function generateMetadata({ params }: ReadPageProps): Promise<Metadata> {
@@ -52,9 +51,14 @@ export default async function RewindArticlePage({ params, searchParams }: ReadPa
   const parsedYear = yearParamSchema.safeParse((await params).year)
   if (!parsedYear.success) notFound()
   const year = parsedYear.data
-  const from = (await searchParams).from
+  const query = await searchParams
+  const { from } = query
+  const cut: Cut = query.cut === "full" ? "full" : "pocket"
   const returnTo = safeReturnPath(typeof from === "string" ? from : null)
-  const storyHref = `/rewind/${year}${returnTo === "/" ? "" : `?from=${encodeURIComponent(returnTo)}`}` as Route
+  const navigation = new URLSearchParams()
+  if (returnTo !== "/") navigation.set("from", returnTo)
+  if (cut === "full") navigation.set("cut", "full")
+  const storyHref = `/rewind/${year}${navigation.size ? `?${navigation}` : ""}` as Route
 
   const view = await loadRewindYearView({ userId: session.user.id, isAdmin: session.user.isAdmin }, year)
   if (view.kind === "legacy") {
@@ -82,7 +86,7 @@ export default async function RewindArticlePage({ params, searchParams }: ReadPa
     serverName(),
     prisma.config.findUnique({ where: { id: "config" }, select: { rewindDisabledPages: true } }),
   ])
-  const pages = validatePagesOnRead(data.pages, {
+  const pages = selectedCut(data, cut, {
     archetype: data.archetype?.id ?? null,
     disabledPages: DisabledPagesSchema.parse(config?.rewindDisabledPages ?? []),
   })
@@ -92,11 +96,14 @@ export default async function RewindArticlePage({ params, searchParams }: ReadPa
     locale: settings.locale,
     serverName: brand,
     edition: data.edition,
+    cut: data.edition === "pocket" ? "pocket" : cut,
     pages,
     copy: data.copy,
     metrics: pageMetrics,
   })
   const volume = volumeLine(data.facts)
+  navigation.set("cut", cut === "full" ? "pocket" : "full")
+  const otherCutHref = `/rewind/${year}/read?${navigation}`
 
   return (
     <>
@@ -109,6 +116,11 @@ export default async function RewindArticlePage({ params, searchParams }: ReadPa
         sections={sections}
         actions={
           <>
+            {data.edition === "full" && (
+              <a href={otherCutHref} data-testid="rewind-article-cut" className="font-display font-semibold underline underline-offset-4">
+                {cut === "pocket" ? "Read the full issue" : "Read the highlights"}
+              </a>
+            )}
             <a href={storyHref} className="font-display font-semibold underline underline-offset-4" data-testid="rewind-article-story">
               Play the story
             </a>

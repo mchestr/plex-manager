@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react"
+import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 
 import { CoverPage } from "@/components/rewind/pages/cover"
@@ -38,22 +38,12 @@ describe("01 Cover", () => {
     expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Mike's year in movies and shows")
   })
 
-  it("prints four cover lines whose folios point at the selected pages", () => {
-    renderCover(heavy)
-    const folios = Object.fromEntries(heavy.pages.map((p) => [registry[p.type].name, p.folio]))
-    const lines = within(screen.getByTestId("rewind-cover-lines")).getAllByRole("listitem")
-    expect(lines).toHaveLength(4)
-    const folio = (n: number) => String(n).padStart(2, "0")
-    expect(lines[0]).toHaveTextContent(`${folio(folios["The number"])}One very large number`)
-    expect(lines.map((li) => li.textContent)).toContain(`${folio(folios.Centrefold)}Who you turned out to be`)
-  })
-
   it("offers both cuts with the selected list's count and running time, and either starts the story", async () => {
     const send = jest.fn()
     renderCover(heavy, send)
-    expect(heavy.pages).toHaveLength(17)
-    expect(screen.getByTestId("rewind-cut-full")).toHaveTextContent("Read the full issue17 pages, about 2 min 10 s")
-    expect(screen.getByTestId("rewind-cut-pocket")).toHaveTextContent("Pocket edition6 pages, about 40 s")
+    expect(screen.getAllByRole("button")[0]).toBe(screen.getByTestId("rewind-cut-pocket"))
+    expect(screen.getByTestId("rewind-cut-full")).toHaveTextContent("Full issue17 pages, about 2 min 10 s")
+    expect(screen.getByTestId("rewind-cut-pocket")).toHaveTextContent("Start Rewind5 pages, about 30 s")
 
     await userEvent.setup().click(screen.getByTestId("rewind-cut-full"))
     expect(send).toHaveBeenCalledWith({ type: "CHOOSE_CUT", cut: "full" })

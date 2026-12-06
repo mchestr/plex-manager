@@ -12,6 +12,7 @@ interface ChromeBottomProps {
   poster: boolean
   /** The back cover carries its own share actions, so the pill stays away. */
   share: boolean
+  shareLabel?: string
   canGoBack: boolean
   canGoForward: boolean
   onTable: () => void
@@ -27,7 +28,7 @@ interface ChromeBottomProps {
  * buttons are the tap zones' and swipes' equivalents (WCAG 2.5.7); they stay
  * out of sight until they take keyboard focus.
  */
-export function ChromeBottom({ hasTable, poster, share, canGoBack, canGoForward, onTable, onShare, onPrev, onNext }: ChromeBottomProps) {
+export function ChromeBottom({ hasTable, poster, share, shareLabel = "Share this page", canGoBack, canGoForward, onTable, onShare, onPrev, onNext }: ChromeBottomProps) {
   const reveal = "sr-only focus-visible:not-sr-only"
   return (
     <div className="flex h-11 items-center justify-center gap-2.5 font-display">
@@ -47,7 +48,7 @@ export function ChromeBottom({ hasTable, poster, share, canGoBack, canGoForward,
         </Button>
       ) : (
         <Button variant="ink-outline" size="pill" aria-haspopup="dialog" data-testid="rewind-share-slide" onClick={onShare} icon={<Icon icon={Share} />}>
-          Share this page
+          {shareLabel}
         </Button>
       )}
       {canGoForward && (

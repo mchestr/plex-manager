@@ -16,7 +16,8 @@ export interface IssueContext {
   /** `serverName()`: the masthead. */
   serverName: string
   edition: Edition
-  /** The selected list: folios, cover lines and the page counts read it. */
+  cut?: "full" | "pocket"
+  /** The selected list: folios and page counts read it. */
   pages: readonly SelectedPage[]
   copy: RewindCopyV3Wire | null
   /** Where Close and the back cover's "Done" go: P5.1's `safeReturnPath(from)`. */

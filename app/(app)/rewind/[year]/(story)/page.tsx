@@ -42,7 +42,8 @@ export default async function RewindYearPage({ params, searchParams }: YearPageP
   }
   const year = parsedYear.data
   const userId = session.user.id
-  const { from, sheet, preview } = await searchParams
+  const { from, sheet, preview, cut } = await searchParams
+  const initialCut = cut === "full" || cut === "pocket" ? cut : undefined
   const returnTo = safeReturnPath(typeof from === "string" ? from : null)
 
   // An admin's dry run (P7.10); members get the 404 the route gives any unknown page.
@@ -53,7 +54,7 @@ export default async function RewindYearPage({ params, searchParams }: YearPageP
       return <RewindStatusPanel kind="not-found" code="REWIND_NOT_FOUND" year={year} returnTo={returnTo} audience="admin" />
     }
     return (
-      <RewindIssue rewindId={found.id} data={found.run.data} userId={previewOwnerId(found.run.subject)} returnTo={returnTo} preview />
+      <RewindIssue rewindId={found.id} data={found.run.data} userId={previewOwnerId(found.run.subject)} returnTo={returnTo} initialCut={initialCut} preview />
     )
   }
 
@@ -75,7 +76,7 @@ export default async function RewindYearPage({ params, searchParams }: YearPageP
     return (
       <>
         {sharedNotice}
-        <RewindIssue rewindId={view.id} data={view.data} userId={userId} returnTo={returnTo} initialSheet={sheet === "share" ? "share" : undefined} />
+        <RewindIssue rewindId={view.id} data={view.data} userId={userId} returnTo={returnTo} initialCut={initialCut} initialSheet={sheet === "share" ? "share" : undefined} />
       </>
     )
   }

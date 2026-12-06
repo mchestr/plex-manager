@@ -179,8 +179,8 @@ export function ShareSheet({ open, onClose, page, atSettings, ownRewindHref }: S
           ) : null}
           <SwitchRow
             id={`${id}-daily`}
-            label="Daily detail"
-            hint={current === "calendar" ? "This card always shows each day." : "Show one line per day, not one bar per week."}
+            label="Include daily activity"
+            hint={current === "calendar" ? "Included on calendar cards." : undefined}
             checked={choices.dailyDetail}
             disabled={current === "calendar"}
             onChange={(dailyDetail) => share.choose({ dailyDetail })}

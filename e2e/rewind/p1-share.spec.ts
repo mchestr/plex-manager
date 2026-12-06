@@ -17,7 +17,7 @@ import { WAIT_TIMEOUTS } from '../helpers/test-utils';
  */
 
 const FLAGS = ['+number.compare-2025', '+share.save-all', '+share.edit-card', '+notes.core'];
-const CORE_NOTES = ['cover', 'number', 'bookends', 'top-films', 'clock', 'back-cover'];
+const CORE_NOTES = ['The number', 'Bookends', 'Top movies', 'The clock'];
 
 async function setFlags(on: boolean) {
   const prisma = createE2EPrismaClient();
@@ -87,12 +87,19 @@ test.describe('Rewind P1 share and Notes', () => {
     test(`the core pages have Notes at ${viewport.width}x${viewport.height}`, async ({ adminPage }) => {
       await adminPage.setViewportSize(viewport);
       await disableAutoplay(adminPage);
-      await openStage(adminPage);
+      await openStage(adminPage, { cut: 'full' });
       const notes = adminPage.getByTestId('rewind-notes-body');
-      for (const type of CORE_NOTES) {
-        await goToPage(adminPage, type);
+      const contents = adminPage.getByRole('navigation', { name: 'Contents' });
+      await expect(notes.getByRole('heading').first()).toBeVisible();
+      for (const name of CORE_NOTES) {
+        const pageLink = contents.getByRole('button', { name: new RegExp(name + '$') });
+        await pageLink.click();
+        await expect(pageLink).toHaveAttribute('aria-current', 'page');
         await expect(notes.getByRole('heading').first()).toBeVisible();
       }
+      await contents.getByRole('button', { name: /Centrefold$/ }).click();
+      await expect(notes.getByTestId('rewind-article-dl').getByRole('definition').first()).toBeVisible();
+      await expect(notes.getByRole('table')).toBeVisible();
       const results = await new AxeBuilder({ page: adminPage }).include('[data-testid="rewind-notes"]').analyze();
       expect(results.violations).toEqual([]);
     });

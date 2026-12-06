@@ -130,7 +130,7 @@ test.describe('Rewind story', () => {
         for (const viewport of viewports) {
           const size = `${viewport.width}x${viewport.height}`;
           await page.setViewportSize(viewport);
-          const offered = await openStage(page, { offer: 'leave', settle: settlePage });
+          const offered = await openStage(page, { cut: 'full', offer: 'leave', settle: settlePage });
           const belowFloor = BELOW_FLOOR.has(size);
           expect(offered, `article offer at ${size}`).toBe(phone && belowFloor);
           if (offered) {
@@ -150,7 +150,7 @@ test.describe('Rewind story', () => {
           const viewport = testInfo.project.use.isMobile ? PHONE_VIEWPORTS[0] : testInfo.project.use.viewport!;
           await page.setViewportSize(viewport);
           await page.emulateMedia({ reducedMotion: 'no-preference' });
-          await openStage(page, { settle: settlePage });
+          await openStage(page, { cut: 'full', settle: settlePage });
           await goToPage(page, 'race');
           await page.evaluate((at) => {
             for (const animation of document.getAnimations()) {
@@ -170,7 +170,7 @@ test.describe('Rewind story', () => {
         const viewport = testInfo.project.use.isMobile ? PHONE_VIEWPORTS[0] : testInfo.project.use.viewport!;
         await page.setViewportSize(viewport);
         await page.emulateMedia({ reducedMotion: 'no-preference' });
-        await openStage(page, { settle: settlePage });
+        await openStage(page, { cut: 'full', settle: settlePage });
         const total = await pageCount(page);
         for (let i = 0; i < total; i++) {
           if (i === 1) await chooseCut(page);

@@ -3,6 +3,7 @@
 import type { Route } from "next"
 
 import { SpreadChrome } from "@/components/rewind/desktop/spread-chrome"
+import { useShare } from "@/components/rewind/share/share-context"
 import type { InkProps } from "@/lib/design/tokens"
 import type { ArticleBlock } from "@/lib/rewind/article/blocks"
 import { pageMeta, REVEAL_DWELL_MS, type PageMeta } from "@/lib/rewind/page-meta"
@@ -72,7 +73,11 @@ export function StageChrome({
   onNext,
 }: StageChromeProps) {
   const entry = entries[state.index]
+  const cards = useShare()?.setup.cards
+  const shareLabel = cards && !cards.some((card) => card === entry.type) ? "Share Rewind" : "Share this page"
   const last = entries.length - 1
+  // The preview also offers the poster action, which opens its sharing-off dialog.
+  const offerShare = share || (entry.type === "centrefold" && state.index === last)
   const dwells = entries.map((e) => (typeof e.dwell === "number" ? e.dwell : e.dwell === "hold" ? REVEAL_DWELL_MS : null))
   const types = entries.map((e) => e.type)
   const groups = actGroups(types)
@@ -115,7 +120,8 @@ export function StageChrome({
         <ChromeBottom
           hasTable={table !== null}
           poster={entry.type === "centrefold"}
-          share={share && entry.type !== "back-cover"}
+          share={offerShare && entry.type !== "back-cover"}
+          shareLabel={shareLabel}
           canGoBack={state.index > 0}
           canGoForward={state.index < last}
           onTable={() => send({ type: "OPEN_SHEET", sheet: "table" })}
@@ -144,7 +150,8 @@ export function StageChrome({
         }
         showPause={state.mode !== "cover" && state.mode !== "ended"}
         playing={playing}
-        share={share}
+        share={offerShare}
+        shareLabel={shareLabel}
         closeHref={closeHref}
         notes={notes}
         answeredNotes={answeredNotes}

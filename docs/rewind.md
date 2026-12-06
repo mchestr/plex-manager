@@ -76,6 +76,12 @@ production image digest and the freeze exceptions) and `model-selection.md`
 | Audit entries | the `AuditLog` table (`REWIND_*` and `CONFIG_CHANGED` events) and the app log |
 | LLM spend | `/admin/ai` and `/admin/cost-analysis`; the season total is the console's budget tile |
 
+On the cover, **Start Rewind** opens the Pocket edition. It shows watch time,
+the member's top show and film when available, and one viewing habit. A change
+of lead between shows or a standout record can add a page. The personal poster
+ends the story. Members with a full issue can choose **Full issue** on the
+cover for the other pages, including Setup and Requests when available.
+
 The Rewind queues (`rewind-batch`, `rewind-gen`, `rewind-aux`) are not on
 `/admin/queues`, which shows only the general queue. Read them from Redis with
 BullMQ's default `bull:` prefix, for example
@@ -129,17 +135,16 @@ the date and the check, in `ship-check.md`. A flag that misbehaves stays off.
 | Notes calendar: arrow-key grid | `calendar.grid` | The desktop Notes calendar becomes a roving-focus grid once hydrated; without JavaScript it stays month tables | Month tables |
 | First tap completes a count-up | `stage.tap-completes` | A forward tap on a page whose count-up is still running lands it; the next tap turns | Every tap turns |
 | The number: Compare with last year | `number.compare-2025` | "Compare with 2025" on page 02: both years as mirrored 7-day averages; hidden without last-year history | The daily strip only |
-| Share: Edit card | `share.edit-card` | Three poster stats on the centrefold and back cover, from the member's allow-list, saved in their prefs and on a live link | The default stats |
-| Share: Save all cards | `share.save-all` | "Save all {n} cards" on the back cover and in the share sheet: one ZIP built in the browser; each run records one `save` share action | One card at a time |
-| Notes for the core pages | `notes.core` | Desktop Notes for the cover, the number, the bookends, the guess (no answer until the quiz is answered or skipped), top films, the clock and the back cover | Their summary |
+| Share: Edit card | `share.edit-card` | Three poster stats on the final share card, from the member's allow-list, saved in their prefs and on a live link | The default stats |
+| Share: Save all cards | `share.save-all` | Download the available cards in one ZIP from the share sheet. Each download records one `save` share action | One card at a time |
+| Notes for the core pages | `notes.core` | Desktop Notes for the cover, the number, the bookends, top films, the clock and the fallback back cover | Their summary |
 | Season open: switch the audience to Everyone at 08:00 on the opening day | `season.auto-open` | Not a member feature: the scheduled 08:00 audience switch (P8.2, [Season open](#season-open-hour-by-hour)). It switches only when the season-open generation is clean | The owner switches Audience by hand at 08:00 |
 
 ## Cut list
 
-If the schedule slips or a page misbehaves, turn pages off in "Disabled pages"
-rather than deploying. A page leaves on the next view, and folios, the contents and the cover lines
-renumber with it; the two Next year part keys apply when the issue is next
-generated. Work down the list in this order; the plan-level cuts come
+Turn a page off in "Disabled pages" to remove it on the next view. Folios
+and Contents renumber automatically. The two Next year part keys apply when
+the issue is next generated. Work down the list in this order; the plan-level cuts come
 first:
 
 1. the playground swap (P8.8): the old playground keeps working;

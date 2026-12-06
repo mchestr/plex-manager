@@ -35,7 +35,7 @@ import type { Route } from "next"
 import type { CalendarDayRow } from "@/lib/rewind/pages/calendar"
 import type { Edition, PageTable, RewindPageType } from "@/lib/rewind/registry"
 import type { FontMetrics } from "@/lib/rewind/typeset/measure"
-import { renderCopy, tokenIds, type CopySegment, type TokenSource } from "@/lib/wrapped/copy/render-copy"
+import { addsFact, renderCopy, type CopySegment, type TokenSource } from "@/lib/wrapped/copy/render-copy"
 import type { RewindCopyV3Wire } from "@/lib/wrapped/copy/schema"
 
 /** Text with its facts filled in: `renderCopy` segments. */
@@ -74,7 +74,8 @@ export interface ArticleContext {
   locale: string
   serverName: string
   edition: Edition
-  /** The selected list, for folios and cover lines. */
+  cut?: "full" | "pocket"
+  /** The selected list, in folio order. */
   pages: ReadonlyArray<{ type: RewindPageType; folio: number }>
   copy: RewindCopyV3Wire | null
   /** The page font metrics (`pageMetrics`), passed in so no page module imports the server-only JSON. */
@@ -96,12 +97,10 @@ export const tableBlock = (table: PageTable | null | undefined): ArticleBlock[] 
 
 /**
  * A page's deck in article mode, or nothing when every fact it cites is
- * already printed on the page, so the article states each fact once; a
- * token-free deck always prints.
+ * already printed on the page or the line has no facts of its own.
  */
 export function deckBlock(text: string, source: TokenSource, printed: readonly string[]): ArticleBlock[] {
-  const ids = tokenIds(text)
-  return ids.length > 0 && ids.every((id) => printed.includes(id)) ? [] : [paragraph(text, source)]
+  return addsFact(text, printed) ? [paragraph(text, source)] : []
 }
 
 /** "A", "A and B", "A, B and C" (or "A, B or C"). */

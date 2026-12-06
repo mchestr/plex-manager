@@ -84,7 +84,7 @@ export function selectIssuePages(edition: Edition, facts: RewindFactsV3, ctx: Is
   if (edition === "postcard") return [{ type: "postcard", data: registry.postcard.select(facts, select) }]
   const eligible = new Map<RewindPageType, unknown>(eligiblePages(facts, select).map((p) => [p.type, p.data]))
   const shortList = registry["short-list"].select(facts, select)
-  return pocketTypes(facts, (type) => eligible.has(type), shortList !== null).map((type) => ({
+  return pocketTypes(facts, (type) => eligible.has(type), shortList !== null, eligible.get("records")).map((type) => ({
     type,
     data: type === "short-list" ? shortList : eligible.get(type),
   }))

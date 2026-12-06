@@ -8,7 +8,7 @@ import { prisma } from "@/lib/prisma"
 import { copyText, plain } from "@/lib/rewind/article/blocks"
 import { articleSections } from "@/lib/rewind/article/sections"
 import { volumeLine } from "@/lib/rewind/pages/facts"
-import { validatePagesOnRead } from "@/lib/rewind/select-pages"
+import { selectedCut, type Cut } from "@/lib/rewind/editions"
 import { pageMetrics } from "@/lib/rewind/typeset/metrics"
 import { getAppSettings } from "@/lib/settings/app-settings"
 import type { RewindDataV3 } from "@/lib/wrapped/data/schema-v3"
@@ -21,13 +21,13 @@ const DisabledPagesSchema = z.array(z.string()).catch([])
  * (P7.9): the sections the member's `/rewind/{year}/read` shows, with the
  * page header's toggle back to the story instead of the member's links.
  */
-export async function AdminRewindArticle({ data, userId }: { data: RewindDataV3; userId: string }) {
+export async function AdminRewindArticle({ data, userId, cut = "pocket" }: { data: RewindDataV3; userId: string; cut?: Cut }) {
   const [settings, brand, config] = await Promise.all([
     getAppSettings(),
     serverName(),
     prisma.config.findUnique({ where: { id: "config" }, select: { rewindDisabledPages: true } }),
   ])
-  const pages = validatePagesOnRead(data.pages, {
+  const pages = selectedCut(data, cut, {
     archetype: data.archetype?.id ?? null,
     disabledPages: DisabledPagesSchema.parse(config?.rewindDisabledPages ?? []),
   })
@@ -37,6 +37,7 @@ export async function AdminRewindArticle({ data, userId }: { data: RewindDataV3;
     locale: settings.locale,
     serverName: brand,
     edition: data.edition,
+    cut: data.edition === "pocket" ? "pocket" : cut,
     pages,
     copy: data.copy,
     metrics: pageMetrics,

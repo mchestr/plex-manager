@@ -9,11 +9,11 @@ import { pageMetrics } from "@/lib/rewind/typeset/metrics"
 import { renderCopy } from "@/lib/wrapped/copy/render-copy"
 import { headline } from "@/lib/wrapped/copy/templates"
 
-import { CopyText } from "./copy-text"
 import { FittedLines } from "./fitted-lines"
 import { HatchDefs } from "./hatch"
 import { HourRingFigure, RING_LABEL } from "./hour-ring-figure"
-import { deckText, type PageProps } from "./issue-context"
+import type { PageProps } from "./issue-context"
+import { PageDeck } from "./page-deck"
 import { axes, MEASURE, u, ut } from "./units"
 
 const RING = 228
@@ -87,9 +87,7 @@ export function ClockPage({ data, issue }: PageProps<ClockData>) {
           )
         )}
       </h2>
-      <p style={{ fontSize: u(18.5), lineHeight: 1.3, marginTop: u(12) }}>
-        <CopyText text={deckText(issue, "clock")} source={facts} />
-      </p>
+      <PageDeck issue={issue} slot="clock" printed={["hours.peak", "hours.afterDarkShare"]} style={{ fontSize: u(18.5), lineHeight: 1.3, marginTop: u(12) }} />
       <RewindFigure summary={clockPage.srSummary(data, facts)} className="mt-auto">
         <HourRingFigure
           hours={data.hours}

@@ -12,10 +12,10 @@ import { pageMetrics } from "@/lib/rewind/typeset/metrics"
 import { headline } from "@/lib/wrapped/copy/templates"
 import type { RewindFactsV3 } from "@/lib/wrapped/facts/catalogue"
 
-import { CopyText } from "./copy-text"
 import { FittedLines } from "./fitted-lines"
 import { SentenceHeadline } from "./headline"
-import { deckText, type PageProps } from "./issue-context"
+import type { PageProps } from "./issue-context"
+import { PageDeck } from "./page-deck"
 import { TitleSheetButton } from "./title-sheet-button"
 import { rowTitle } from "./top-shows"
 import { axes, u, ut } from "./units"
@@ -64,9 +64,7 @@ export function TopFilmsPage({ data, issue }: PageProps<TopFilmsData>) {
   return (
     <div className="flex h-full flex-col font-text" style={{ padding: `${u(4)} ${u(16)} ${u(12)}` }} data-testid="rewind-page-top-films">
       <SentenceHeadline text={headline("top-films", facts)} />
-      <p style={{ fontSize: u(18), lineHeight: 1.3, marginTop: u(8) }}>
-        <CopyText text={deckText(issue, "topFilms")} source={facts} />
-      </p>
+      <PageDeck issue={issue} slot="topFilms" style={{ fontSize: u(18), lineHeight: 1.3, marginTop: u(8) }} />
       <section aria-labelledby="rewind-top-films-no1" className="rw-tear flex border-[1.5px] border-current" style={{ marginTop: u(14) }} data-testid="rewind-top-films-stub">
         <div className="flex min-w-0 flex-1 items-start" style={{ gap: u(12), padding: u(10) }}>
           <RewindPoster titleKey={data.rows[0].key} title={title} width={84} colour="full" tone={tone} priority />

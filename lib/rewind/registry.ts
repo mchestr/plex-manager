@@ -2,7 +2,7 @@
  * The page registry: what each page of a Rewind 2026 issue is (design 4.2).
  *
  * Every surface that names, orders, colours or times a page reads it here:
- * the folio, progress label, Contents, cover lines, the back-cover index and
+ * the folio, progress label, Contents, the back-cover index and
  * the RewindCard's "18 pages, about 2 min 20 s". Entries are in issue order.
  *
  * ## What an entry owns (P5.5)
@@ -191,10 +191,10 @@ export const issuePages: IssueEntry[] = (Object.values(registry) as RegistryEntr
 export const LATER_PAGES: readonly IssuePageType[] = []
 
 /**
- * The pocket edition's six pages as the running time counts them before an
+ * The pocket edition's usual five pages as the running time counts them before an
  * issue's own cut is known, with the clock for "clock or calendar".
  */
-export const POCKET_ESTIMATE: readonly RewindPageType[] = ["cover", "number", "short-list", "clock", "centrefold", "back-cover"]
+export const POCKET_ESTIMATE: readonly RewindPageType[] = ["cover", "number", "short-list", "clock", "centrefold"]
 
 /**
  * The autoplay running time of an issue: each page's dwell (the guess counted
@@ -206,7 +206,8 @@ export const POCKET_ESTIMATE: readonly RewindPageType[] = ["cover", "number", "s
  * ```
  */
 export function issueDurationMs(pages: readonly RewindPageType[]): number {
-  const dwell = pages.reduce((sum, type) => {
+  const dwell = pages.reduce((sum, type, i) => {
+    if (i === pages.length - 1 && type === "centrefold") return sum
     const d = registry[type].dwell
     return sum + (typeof d === "number" ? d : d === "hold" ? HOLD_ESTIMATE_MS : 0)
   }, 0)

@@ -35,7 +35,7 @@ import {
 import { CoverDataSchema } from "@/lib/rewind/pages/cover.schema"
 import { issueDurationMs } from "@/lib/rewind/registry"
 import { deriveRewindStatus, type RewindStatus } from "@/lib/rewind/rewind-status"
-import { validatePagesOnRead } from "@/lib/rewind/select-pages"
+import { selectedCut } from "@/lib/rewind/editions"
 import { soundtrack, yearDays } from "@/lib/rewind/viz/soundtrack"
 import { getAppSettings } from "@/lib/settings/app-settings"
 import type { FormatSettings } from "@/lib/utils/format"
@@ -107,7 +107,7 @@ async function completedIssue(
   }
   const { data } = parsed
   const archetype = data.archetype?.id ?? null
-  const pages = validatePagesOnRead(data.pages, { archetype, disabledPages: ctx.disabledPages })
+  const pages = selectedCut(data, "pocket", { archetype, disabledPages: ctx.disabledPages })
   const cover = CoverDataSchema.safeParse(data.pages.find((page) => page.type === "cover")?.data)
   const strip = cover.success
     ? soundtrack(cover.data.minutes, { variant: "weekly", window: { from: data.window.from, days: yearDays(data.window.from) }, ...STRIP })

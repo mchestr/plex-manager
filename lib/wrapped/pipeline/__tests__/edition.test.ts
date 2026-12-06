@@ -65,11 +65,11 @@ describe('selectIssuePages', () => {
     expect(pages).toEqual(expect.arrayContaining(['cover', 'centrefold', 'back-cover']))
   })
 
-  it('gives the pocket edition its six pages, with the habit page by the streak rule', async () => {
+  it('stores both endings, the chosen habit and any standout for the pocket edition', async () => {
     const issue = await fixtureIssue('heavy')
     const ctx = { userId: 'u1', stats: issue.stats, archetype: issue.archetype?.id ?? null, disabledPages: [] }
     const pages = selectIssuePages('pocket', issue.facts, ctx)
-    expect(pages.map((p) => p.type)).toEqual(['cover', 'number', 'short-list', 'calendar', 'centrefold', 'back-cover'])
+    expect(pages.map((p) => p.type)).toEqual(['cover', 'number', 'short-list', 'calendar', 'race', 'centrefold', 'back-cover'])
     expect(pages.every((p) => p.data !== undefined && p.data !== null)).toBe(true)
     const light = await fixtureIssue('light')
     expect(selectIssuePages('pocket', light.facts, { ...ctx, stats: light.stats }).map((p) => p.type)).toEqual([

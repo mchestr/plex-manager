@@ -4,7 +4,7 @@
  * `selectPages` runs every registry entry's `select` in issue order, drops
  * the pages that return null, the pages in `Config.rewindDisabledPages` and
  * the pages still waiting for their step (`LATER_PAGES`), and numbers what
- * is left from 1. The folio, the progress segments, the cover lines, Contents
+ * is left from 1. The folio, the progress segments, Contents
  * and the back-cover index all read that one list, so they renumber together.
  *
  * `validatePagesOnRead` does the same for a stored issue: each page's data is
@@ -39,12 +39,12 @@ export interface SelectedPage {
   field: InkName
 }
 
-interface Numbering {
+export interface Numbering {
   archetype: ArchetypeId | null
   disabledPages: readonly string[]
 }
 
-function number(pages: ReadonlyArray<{ type: RewindPageType; data: unknown }>, { archetype, disabledPages }: Numbering): SelectedPage[] {
+export function numberPages(pages: ReadonlyArray<{ type: RewindPageType; data: unknown }>, { archetype, disabledPages }: Numbering): SelectedPage[] {
   return pages
     .filter((page) => !disabledPages.includes(page.type))
     .map((page, i) => ({ ...page, folio: i + 1, field: pageInk(registry[page.type], archetype).ink }))
@@ -69,7 +69,7 @@ export function eligiblePages(facts: RewindFactsV3, ctx: SelectContext): Array<{
  */
 export function selectPages(facts: RewindFactsV3, ctx: SelectContext): SelectedPage[] {
   const pages = eligiblePages(facts, ctx).filter((page) => !LATER_PAGES.includes(page.type))
-  return number(pages, ctx)
+  return numberPages(pages, ctx)
 }
 
 /** A stored issue's pages, parsed with their schemas and numbered; a page that fails is dropped. */
@@ -85,5 +85,5 @@ export function validatePagesOnRead(pages: readonly StoredPage[], numbering: Num
     return [{ type: entry.type, data: parsed.data }]
   })
   if (dropped.length > 0) logger.warn("Dropped stored Rewind pages that failed validation", { pages: dropped })
-  return number(valid, numbering)
+  return numberPages(valid, numbering)
 }

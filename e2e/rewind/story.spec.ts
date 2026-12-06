@@ -1,6 +1,6 @@
 import { expect, test } from '../fixtures/session';
 import { currentPage, disableAutoplay, goToPage, openStage } from '../helpers/rewind-stage';
-import { clearRewindSeed, REWIND_ISSUES, REWIND_MEMBERS, seedRewind } from '../helpers/seed-rewind';
+import { clearRewindSeed, REWIND_MEMBERS, seedRewind } from '../helpers/seed-rewind';
 
 /**
  * The story player's flows on the test ids of Rewind design 12 (P5.4), in
@@ -74,32 +74,11 @@ test.describe('Rewind story', () => {
       await expect(page.getByTestId('rewind-stage')).toHaveAttribute('data-mode', 'paused');
     });
 
-    test('the quiz answers, and the chosen tile flies into Top shows', async ({ page }) => {
-      const guess = REWIND_ISSUES.median.pages.find((p) => p.type === 'guess')!;
-      const options = (guess.data as { options: { rank: number }[] }).options;
-      const answer = options.findIndex((option) => option.rank === 1) + 1;
-
-      await goToPage(page, 'guess');
-      await currentPage(page).getByTestId(`rewind-quiz-option-${answer}`).click();
-      await expect(currentPage(page).getByTestId('rewind-quiz-answer')).toBeVisible();
-      await expect(currentPage(page).getByTestId('rewind-quiz-reveal')).not.toBeEmpty();
-      await expect(currentPage(page).getByTestId('rewind-quiz-mark')).toHaveCount(options.length);
-
-      // The flight lasts under half a second in real time, so record it as it lands in the layer.
-      await page.evaluate(() => {
-        const layer = document.querySelector('[data-testid="rewind-match-cut-layer"]')!;
-        const seen = window as unknown as { rwMatchCut?: boolean };
-        new MutationObserver((records) => {
-          if (records.some((r) => [...r.addedNodes].some((n) => n instanceof Element && n.getAttribute('data-testid') === 'rewind-match-cut'))) {
-            seen.rwMatchCut = true;
-          }
-        }).observe(layer, { childList: true });
-      });
-      await page.getByTestId('rewind-stage').focus();
-      await page.keyboard.press('ArrowRight');
+    test('the full issue gives the favorite show once without a standalone quiz or a flat race', async ({ page }) => {
+      await goToPage(page, 'top-shows');
       await expect(currentPage(page).getByTestId('rewind-page-top-shows')).toBeVisible();
-      await expect.poll(() => page.evaluate(() => (window as unknown as { rwMatchCut?: boolean }).rwMatchCut === true)).toBe(true);
-      await expect(page.getByTestId('rewind-match-cut')).toHaveCount(0);
+      await expect(page.getByTestId('rewind-page-guess')).toHaveCount(0);
+      await expect(page.getByTestId('rewind-page-race')).toHaveCount(0);
     });
   });
 

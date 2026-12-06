@@ -77,7 +77,7 @@ test.describe('Rewind under forced colours', () => {
     await disableAutoplay(page);
     await page.emulateMedia({ forcedColors: 'active' });
     await signIn(REWIND_MEMBERS.heavy.id);
-    await openStage(page, { settle: settlePage });
+    await openStage(page, { cut: 'full', settle: settlePage });
 
     const total = await pageCount(page);
     for (let i = 0; i < total; i++) {

@@ -66,6 +66,7 @@ test.describe('Rewind hide a title', () => {
   test('hides the No. 1 series from the row sheet, and the public link drops it at once', async ({ adminPage, browser }) => {
     await disableAutoplay(adminPage);
     await openStage(adminPage);
+    await adminPage.getByTestId('rewind-cut-full').click();
     await goToPage(adminPage, 'top-shows');
 
     await currentPage(adminPage).getByTestId('rewind-page-top-shows').getByTestId('rewind-title-button').first().click();
@@ -94,14 +95,19 @@ test.describe('Rewind hide a title', () => {
   test('the in-app list drops the title after the regeneration, and Unhide brings it back', async ({ adminPage }) => {
     test.skip(!process.env.TEST_REDIS_URL, 'needs Redis and a Rewind worker');
     test.setTimeout(180_000);
-    const no1 = () => adminPage.getByTestId('rewind-page-top-shows').locator('#rewind-top-shows-no1');
+    await disableAutoplay(adminPage);
+    const no1 = currentPage(adminPage).locator('#rewind-top-shows-no1');
+    const openTopShows = async () => {
+      await openStage(adminPage, { cut: 'full' });
+      await goToPage(adminPage, 'top-shows');
+      await expect(no1).toBeVisible();
+    };
 
     await expect(async () => {
-      await adminPage.goto(`/rewind/${YEAR}`);
-      await expect(no1()).not.toContainText(NO1_TITLE);
+      await openTopShows();
+      await expect(no1).not.toContainText(NO1_TITLE);
     }).toPass({ timeout: 60_000 });
 
-    await disableAutoplay(adminPage);
     await openStage(adminPage);
     await adminPage.getByTestId('rewind-settings').click();
     const hidden = adminPage.getByTestId('rewind-hidden-titles');
@@ -110,8 +116,8 @@ test.describe('Rewind hide a title', () => {
     await expect(hidden).toContainText('You have not hidden any titles.');
 
     await expect(async () => {
-      await adminPage.goto(`/rewind/${YEAR}`);
-      await expect(no1()).toContainText(NO1_TITLE);
+      await openTopShows();
+      await expect(no1).toContainText(NO1_TITLE);
     }).toPass({ timeout: 60_000 });
   });
 });

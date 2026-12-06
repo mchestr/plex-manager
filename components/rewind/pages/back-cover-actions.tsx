@@ -64,7 +64,7 @@ export function BackCoverShare() {
  * at page 02, "Contents" lists every page with its folio, and "Done" returns
  * where the member came from.
  */
-export function BackCoverFooter({ pages, returnTo }: BackCoverActionsProps) {
+export function IssueFooter({ pages, returnTo }: BackCoverActionsProps) {
   const send = usePlayerSend()
   const contents = useStageSheet("contents")
   return (

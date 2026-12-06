@@ -8,13 +8,9 @@ import { WAIT_TIMEOUTS } from './helpers/test-utils';
 /**
  * Every page of the heavy issue fits its artboard at the phone sizes of
  * Rewind design 4.7: nothing runs past the artboard's edges, so nothing sits
- * under the bottom chrome. The issue is the heavy golden fixture as P5.9's
- * pipeline would store it, seeded for the admin, plus a Guess page over its
- * top four series (the heavy member's No. 1 leads too narrowly for a quiz),
- * so every page the registry renders is checked. Autoplay is off and the
- * small-screen choice is "story", so the spec turns every page itself, below
- * the 0.8 scale floor too. Guess and Top shows are checked before and after
- * the quiz is answered.
+ * under the bottom chrome. The heavy fixture includes both a race and a
+ * personal poster. Measure the Pocket highlights and the full issue, whose
+ * poster closes the story in place of the stored back cover.
  */
 
 const YEAR = 2026;
@@ -27,19 +23,10 @@ const VIEWPORTS = [
 /** Sub-pixel rounding. */
 const SLACK = 1;
 
-/** A series quiz over the issue's top four series, answer not first, placed before Top shows as the registry orders it. */
-function withGuess(pages: typeof heavyIssue.pages, facts: Record<string, { display?: unknown }>) {
-  const at = pages.findIndex((page) => page.type === 'top-shows');
-  const rows = (pages[at].data as { rows: Array<{ key: string }> }).rows.slice(0, 4);
-  const options = rows.map((row, i) => ({ key: row.key, title: String(facts[`series[${i + 1}].title`]?.display), rank: i + 1, minutes: `series[${i + 1}].minutes` }));
-  const guess = { type: 'guess', data: { kind: 'series', options: [options[2], options[0], options[3], options[1]] } };
-  return [...pages.slice(0, at), guess, ...pages.slice(at)];
-}
-
-/** The heavy fixture's stored v3 Rewind (`npm run rewind:e2e-fixtures`), with the Guess page added. */
-function seedIssue() {
-  return { ...heavyIssue, year: YEAR, pages: withGuess(heavyIssue.pages, heavyIssue.facts) };
-}
+const EDITIONS = {
+  pocket: ['cover', 'number', 'short-list', 'calendar', 'race', 'centrefold'],
+  full: [...heavyIssue.pages.map((page) => page.type).filter((type) => type !== 'back-cover' && type !== 'centrefold'), 'centrefold'],
+};
 
 interface Box {
   top: number;
@@ -123,7 +110,7 @@ async function measureCurrentPage(page: Page): Promise<Fit> {
 
 test.describe('Rewind pages fit the phone', () => {
   test.beforeAll(async () => {
-    const data = seedIssue();
+    const data = { ...heavyIssue, year: YEAR };
     const prisma = createE2EPrismaClient();
     try {
       await prisma.plexWrapped.deleteMany({ where: { userId: TEST_USERS.ADMIN.id, year: YEAR } });
@@ -154,52 +141,46 @@ test.describe('Rewind pages fit the phone', () => {
   });
 
   for (const viewport of VIEWPORTS) {
-    test(`at ${viewport.width}x${viewport.height} every page stays inside its artboard, above the bottom chrome`, async ({ adminPage }) => {
-      await adminPage.emulateMedia({ reducedMotion: 'reduce' });
-      await adminPage.addInitScript(() => {
-        window.localStorage.setItem('rewind:prefs:v1', JSON.stringify({ autoplay: false, smallScreenChoice: 'story' }));
+    for (const [cut, types] of Object.entries(EDITIONS)) {
+      test(`at ${viewport.width}x${viewport.height} every ${cut} page stays inside its artboard, above the bottom chrome`, async ({ adminPage }) => {
+        await adminPage.emulateMedia({ reducedMotion: 'reduce' });
+        await adminPage.addInitScript(() => {
+          window.localStorage.setItem('rewind:prefs:v1', JSON.stringify({ autoplay: false, smallScreenChoice: 'story' }));
+        });
+        await adminPage.setViewportSize(viewport);
+        await adminPage.goto(`/rewind/${YEAR}?cut=${cut}`);
+        const stage = adminPage.getByTestId('rewind-stage');
+        await expect(stage.filter({ visible: true })).toBeVisible({ timeout: WAIT_TIMEOUTS.EXTENDED_OPERATION });
+        // A streamed copy of the stage can sit hidden in the document until React swaps it in
+        await expect(stage).toHaveCount(1);
+        // The streamed stage shows before it hydrates, and a key pressed before then is lost
+        await expect(stage).toHaveAttribute('data-fitted');
+
+        // The stage takes the story keys; a quiz tile keeps the arrows for itself
+        const turn = async () => {
+          await stage.focus();
+          await adminPage.keyboard.press('ArrowRight');
+        };
+        const check = async (index: number) => {
+          await expect(adminPage.locator(`[data-testid="rewind-page"][data-current][data-index="${index}"]`)).toBeVisible();
+          const fit = await measureCurrentPage(adminPage);
+          const where = `${fit.page}: ${fit.outside.join('; ')}`;
+          expect(fit.content, where).not.toBeNull();
+          const content = fit.content as Box;
+          expect.soft(content.top, where).toBeGreaterThanOrEqual(fit.artboard.top - SLACK);
+          expect.soft(content.left, where).toBeGreaterThanOrEqual(fit.artboard.left - SLACK);
+          expect.soft(content.right, where).toBeLessThanOrEqual(fit.artboard.right + SLACK);
+          expect.soft(content.bottom, where).toBeLessThanOrEqual(fit.artboard.bottom + SLACK);
+          expect.soft(content.bottom, where).toBeLessThanOrEqual(fit.chromeTop + SLACK);
+        };
+
+        await expect(adminPage.getByTestId('rewind-page')).toHaveCount(types.length);
+        for (const [index, type] of types.entries()) {
+          if (index > 0) await turn();
+          await expect(adminPage.getByTestId(`rewind-page-${type}`)).toBeVisible();
+          await check(index);
+        }
       });
-      await adminPage.setViewportSize(viewport);
-      await adminPage.goto(`/rewind/${YEAR}`);
-      const stage = adminPage.getByTestId('rewind-stage');
-      await expect(stage.filter({ visible: true })).toBeVisible({ timeout: WAIT_TIMEOUTS.EXTENDED_OPERATION });
-      // A streamed copy of the stage can sit hidden in the document until React swaps it in
-      await expect(stage).toHaveCount(1);
-      // The streamed stage shows before it hydrates, and a key pressed before then is lost
-      await expect(stage).toHaveAttribute('data-fitted');
-
-      // The stage takes the story keys; a quiz tile keeps the arrows for itself
-      const turn = async (key: 'ArrowRight' | 'ArrowLeft') => {
-        await stage.focus();
-        await adminPage.keyboard.press(key);
-      };
-      const check = async (index: number, state = '') => {
-        await expect(adminPage.locator(`[data-testid="rewind-page"][data-current][data-index="${index}"]`)).toBeVisible();
-        const fit = await measureCurrentPage(adminPage);
-        const where = `${fit.page}${state}: ${fit.outside.join('; ')}`;
-        expect(fit.content, where).not.toBeNull();
-        const content = fit.content as Box;
-        expect.soft(content.top, where).toBeGreaterThanOrEqual(fit.artboard.top - SLACK);
-        expect.soft(content.left, where).toBeGreaterThanOrEqual(fit.artboard.left - SLACK);
-        expect.soft(content.right, where).toBeLessThanOrEqual(fit.artboard.right + SLACK);
-        expect.soft(content.bottom, where).toBeLessThanOrEqual(fit.artboard.bottom + SLACK);
-        expect.soft(content.bottom, where).toBeLessThanOrEqual(fit.chromeTop + SLACK);
-      };
-
-      const types = seedIssue().pages.map((page) => page.type);
-      await expect(adminPage.getByTestId('rewind-page')).toHaveCount(types.length);
-      for (let i = 0; i < types.length; i++) {
-        if (i > 0) await turn('ArrowRight');
-        await check(i);
-        if (types[i] !== 'guess') continue;
-        // Top shows with its deck, then the answered quiz and Top shows' callback
-        await turn('ArrowRight');
-        await check(i + 1, ' (deck)');
-        await turn('ArrowLeft');
-        await adminPage.locator('[data-current] [data-testid="rewind-quiz-option-1"]').click();
-        await expect(adminPage.locator('[data-current] [data-testid="rewind-quiz-reveal"]')).not.toBeEmpty();
-        await check(i, ' (answered)');
-      }
-    });
+    }
   }
 });

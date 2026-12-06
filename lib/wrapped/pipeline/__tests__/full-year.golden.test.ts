@@ -18,7 +18,6 @@ import type { Fixture } from '@/evals/rewind/fixture-schema'
 import { decemberExtension, withDecember, type DecemberExtension } from '@/evals/rewind/december'
 import { replayDeps, runFixture } from '@/evals/rewind/harness'
 import { FIXTURE_DIR, loadFixtures } from '@/evals/rewind/__tests__/load-fixtures'
-import { COVER_CAPTION } from '@/lib/rewind/pages/cover'
 import { renderCopyText } from '@/lib/wrapped/copy/render-copy'
 import { windowLine } from '@/lib/wrapped/copy/templates'
 import { RewindDataV3 } from '@/lib/wrapped/data/schema-v3'
@@ -97,9 +96,9 @@ it('writes template copy for every full issue when the model answers nothing', (
   for (const o of full) expect({ id: o.id, calls: o.calls, source: o.data.copySource }).toEqual({ id: o.id, calls: 1, source: 'template' })
 })
 
-it('reads as finished: no "so far", "final cut" or "still being written" in any copy, the window line or the cover', () => {
+it('reads as finished: no "so far", "final cut" or "still being written" in copy or the window line', () => {
   for (const { id, data } of outcomes) {
-    const strings = [...renderedCopy(data), renderCopyText(windowLine(), data.facts), COVER_CAPTION].map((s) => s.toLowerCase())
+    const strings = [...renderedCopy(data), renderCopyText(windowLine(), data.facts)].map((s) => s.toLowerCase())
     expect({ id, unfinished: strings.filter((s) => UNFINISHED.some((word) => s.includes(word))) }).toEqual({ id, unfinished: [] })
   }
 })

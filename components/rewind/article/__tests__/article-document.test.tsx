@@ -60,13 +60,11 @@ describe("ArticleDocument", () => {
     }
   })
 
-  it("sets the billing block as a definition list", () => {
+  it("keeps the fallback ending free of repeated credits", () => {
     renderIssue(heavy)
     const back = screen.getAllByRole("region").at(-1)!
     expect(back).toHaveAccessibleName(/Back cover$/)
-    const dl = within(back).getByTestId("rewind-article-dl")
-    expect(dl.tagName).toBe("DL")
-    expect(within(dl).getByText("Presented by")).toBeInTheDocument()
+    expect(within(back).queryByTestId("rewind-article-dl")).toBeNull()
   })
 
   it("is one article in English on paper", () => {

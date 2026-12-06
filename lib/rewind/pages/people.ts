@@ -23,7 +23,7 @@ import { PeopleDataSchema, type PeopleData } from "./people.schema"
 const actorFact = (i: number) => `people.actor[${i + 1}].name` as FactId
 const directorFact = (i: number) => `people.director[${i + 1}].name` as FactId
 /** Every name the billing can print. */
-const PEOPLE_FACTS = [0, 1, 2, 3, 4].map(actorFact).concat([0, 1, 2].map(directorFact))
+export const PEOPLE_FACTS = [0, 1, 2, 3, 4].map(actorFact).concat([0, 1, 2].map(directorFact))
 
 /** The billed names, in order. */
 export function billedNames(data: PeopleData, facts: RewindFactsV3): { actors: string[]; directors: string[] } {

@@ -1,5 +1,7 @@
 import { render, screen, within } from "@testing-library/react"
 
+import median from "@/e2e/fixtures/rewind/median.v3.json"
+import { RewindCopyV3Wire } from "@/lib/wrapped/copy/schema"
 import { CalendarPage } from "@/components/rewind/pages/calendar"
 import { fixtureIssue, issueContext, type FixtureIssue } from "@/lib/rewind/__tests__/helpers/fixture-issue"
 import { calendarDays, GRID_ACTIVE_DAYS } from "@/lib/rewind/pages/calendar"
@@ -50,6 +52,17 @@ describe("10 The calendar", () => {
     const figure = screen.getByTestId("rewind-figure")
     expect(figure.querySelectorAll("rect").length).toBe(issue.stats.calendar.minutes.length)
     expect(figure).toHaveTextContent(`Biggest day, ${issue.facts["days.biggest.date"]!.display}`.replace(/\u00A0/g, " "))
+  })
+
+  it("prints a stored biggest-day fact only in the grid key, and keeps a deck with a new fact", () => {
+    const issue = issues.heavy
+    const copy = RewindCopyV3Wire.parse(median.copy)
+    const { rerender } = render(<CalendarPage data={dataOf(issue)} issue={issueContext(issue, { copy })} />)
+    expect(screen.queryByText("Your biggest day was", { exact: false, selector: "p" })).not.toBeInTheDocument()
+    expect(screen.getByTestId("rewind-figure")).toHaveTextContent("Biggest day")
+    const withActiveDays = { ...copy, decks: { ...copy.decks, calendar: "You played on {{fact:days.active}} days." } }
+    rerender(<CalendarPage data={dataOf(issue)} issue={issueContext(issue, { copy: withActiveDays })} />)
+    expect(screen.getByText("You played on", { exact: false })).toHaveTextContent(`You played on ${issue.facts["days.active"]!.display} days.`)
   })
 
   it("lists the active dates in one row under 5 active days", () => {

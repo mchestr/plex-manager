@@ -72,7 +72,7 @@ test.describe('Rewind first-page JavaScript', () => {
       const rewindPage = await rewind.newPage();
       await disableAutoplay(rewindPage);
       const loaded = await scriptsWhile(rewindPage, async () => {
-        await openStage(rewindPage);
+        await openStage(rewindPage, { cut: 'full' });
       });
 
       const shared = new Set([...base.keys()].map(pathOf));
@@ -116,7 +116,7 @@ test.describe('Rewind first-page JavaScript', () => {
       await expect(page.getByTestId('rewind-article-mode')).toBeVisible({ timeout: WAIT_TIMEOUTS.PAGE_CONTENT });
     });
     const story = await scriptsWhile(page, async () => {
-      await openStage(page);
+      await openStage(page, { cut: 'full' });
     });
 
     const charted = [...archive, ...article, ...story]

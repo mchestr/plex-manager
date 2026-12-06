@@ -1,35 +1,17 @@
 /**
- * The cuts of a stored issue (design 4.5, FR-4): the full issue, or the
- * six-page pocket edition that a pocket member gets and any member can pick
- * on the cover.
- *
- * ## The pocket cut
- *
- * Cover, The number, Short list, the habit page, Centrefold and Back cover,
- * numbered 1 to 6 by `validatePagesOnRead`. Short list and the habit page are
- * derived from the stored pages and facts, so a full-issue member who picks
- * the pocket cut keeps the issue's own copy: the copy lives on the issue,
- * never on a page.
- *
- * ## The habit rule
- *
- * ```
- * streak.longest.days >= 3 ──► the calendar
- * else the clock is stored ──► the clock
- * else ──────────────────────► the calendar (its active-dates row under 5 active days)
- * ```
- *
- * The design leaves this open.
- *
- * A postcard is one page whatever the cut.
+ * The member story opens with the Pocket edition. Both cuts are assembled from
+ * stored pages so previously published issues can use the same reading order.
+ * A lead change earns a race page. The poster closes either cut, with the
+ * back cover available when the poster cannot be shown.
  *
  * @module lib/rewind/editions
  */
 
 import type { RewindPageType } from "@/lib/rewind/registry"
 import { num } from "@/lib/rewind/pages/facts"
-import { shortListRows } from "@/lib/rewind/pages/short-list"
-import type { StoredPage } from "@/lib/rewind/select-pages"
+import { standoutRecord } from "@/lib/rewind/pages/records"
+import { storedFavorites } from "@/lib/rewind/pages/short-list"
+import { numberPages, validatePagesOnRead, type Numbering, type StoredPage } from "@/lib/rewind/select-pages"
 import type { RewindFactsV3 } from "@/lib/wrapped/facts/catalogue"
 
 export type Cut = "full" | "pocket"
@@ -56,9 +38,10 @@ export function habitPage(facts: RewindFactsV3, available: (type: "clock" | "cal
 }
 
 /** The pocket edition's page types in order, from what the issue holds. */
-export function pocketTypes(facts: RewindFactsV3, available: (type: RewindPageType) => boolean, shortList: boolean): RewindPageType[] {
+export function pocketTypes(facts: RewindFactsV3, available: (type: RewindPageType) => boolean, shortList: boolean, records: unknown): RewindPageType[] {
   const habit = habitPage(facts, available)
-  const types: Array<RewindPageType | null> = ["cover", "number", shortList ? "short-list" : null, habit, "centrefold", "back-cover"]
+  const standout = available("race") && num(facts, "race.leadChanges") > 0 ? "race" : standoutRecord(records, facts) ? "records" : null
+  const types: Array<RewindPageType | null> = ["cover", "number", shortList ? "short-list" : null, habit, standout, "centrefold", "back-cover"]
   return types.filter((type): type is RewindPageType => type !== null && (type === "short-list" || available(type)))
 }
 
@@ -68,23 +51,29 @@ interface StoredIssue {
   facts: RewindFactsV3
 }
 
-/**
- * The stored pages of `cut`, in order, before validation and numbering.
- *
- * @example
- * ```ts
- * pagesForCut(rewind, "pocket").map((p) => p.type)
- * // ["cover", "number", "short-list", "calendar", "centrefold", "back-cover"]
- * ```
- */
+/** Assemble the chosen read from the usable pages, keeping one ending. */
 export function pagesForCut(rewind: StoredIssue, cut: Cut): StoredPage[] {
-  if (cut === "full" || rewind.edition === "postcard") return [...rewind.pages]
-  const stored = new Map(rewind.pages.map((page) => [page.type, page.data]))
-  const rows = (type: "top-shows" | "top-films") => {
-    const data = stored.get(type) as { rows?: Array<{ key: string }> } | undefined
-    return Array.isArray(data?.rows) ? data.rows : []
+  const { pages, facts } = rewind
+  if (rewind.edition === "postcard") return [...pages]
+  const stored = new Map(pages.map((page) => [page.type, page]))
+  const ending = stored.get("centrefold") ?? stored.get("back-cover")
+
+  if (cut === "full" && rewind.edition === "full") {
+    const body = pages.filter(({ type }) =>
+      type !== "centrefold" && type !== "back-cover" && type !== "guess" && (type !== "race" || num(facts, "race.leadChanges") > 0)
+    )
+    return ending ? [...body, ending] : body
   }
-  const shortList = stored.get("short-list") ?? shortListRows(rows("top-shows"), rows("top-films"), rewind.facts)
-  const data = (type: RewindPageType) => (type === "short-list" ? shortList : stored.get(type))
-  return pocketTypes(rewind.facts, (type) => stored.has(type), shortList !== null && shortList !== undefined).map((type) => ({ type, data: data(type) }))
+
+  const favorites = storedFavorites(pages, facts)
+  if (favorites) stored.set("short-list", { type: "short-list", data: favorites })
+  return pocketTypes(facts, (type) => stored.has(type), favorites !== null, stored.get("records")?.data)
+    .filter((type) => (type !== "centrefold" && type !== "back-cover") || type === ending?.type)
+    .map((type) => stored.get(type)!)
+}
+
+/** Validate before choosing the habit and ending so a disabled or malformed page can fall back. */
+export function selectedCut(rewind: StoredIssue, cut: Cut, numbering: Numbering) {
+  const pages = validatePagesOnRead(rewind.pages, numbering)
+  return numberPages(pagesForCut({ ...rewind, pages }, cut), numbering)
 }
