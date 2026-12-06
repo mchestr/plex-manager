@@ -407,3 +407,21 @@ describe('AI section, edit mode', () => {
     expect(screen.getByTestId('settings-ai-unsaved')).toHaveTextContent('Enter the API key to test or save')
   })
 })
+
+it('tests the connected ChatGPT account and saves a listed model without a key or token cap', async () => {
+  mockList.mockResolvedValue({ success: true, data: { models: ['plan-model'], configuredProvider: null, configuredModel: null } })
+  mockSave.mockResolvedValue({ success: true, data: null })
+  const user = await openForm(STORED)
+  await choose(user, 'llm-provider-select', 'chatgpt')
+  expect(screen.queryByTestId('llm-api-key-input')).not.toBeInTheDocument()
+  expect(screen.queryByTestId('llm-max-tokens-input')).not.toBeInTheDocument()
+  await user.click(screen.getByTestId('settings-ai-test'))
+  await waitFor(() => expect(mockList).toHaveBeenCalledWith({ provider: 'chatgpt', purpose: 'wrapped', apiKey: undefined, baseUrl: undefined }))
+  await waitFor(() => expect(screen.getByTestId('settings-ai-test-result')).toHaveTextContent('Connected'))
+  await waitFor(() => expect(screen.getByTestId('llm-model-select')).toBeEnabled())
+  await choose(user, 'llm-model-select', 'plan-model')
+  await user.click(screen.getByTestId('settings-ai-save'))
+  await waitFor(() => expect(mockSave).toHaveBeenCalledWith(expect.objectContaining({
+    provider: 'chatgpt', model: 'plan-model', apiKey: undefined, maxTokens: undefined,
+  })))
+})

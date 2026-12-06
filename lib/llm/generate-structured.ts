@@ -110,6 +110,8 @@ export function providerOptionsFor(
 ): ProviderOptions {
   const level = effort ? resolveEffort(resolved.info, effort) : null
   switch (resolved.info.provider) {
+    case "chatgpt":
+      return { openai: { store: false, systemMessageMode: "developer" } }
     case "openai":
       return { openai: { ...(level && { reasoningEffort: level }), ...(cacheKey && { promptCacheKey: cacheKey }) } }
     case "anthropic":
@@ -198,7 +200,7 @@ export async function generateStructured<S extends z.ZodType>(
       },
       prompt: input.prompt,
       output: Output.object({ schema: input.schema }),
-      maxOutputTokens: input.maxOutputTokens ?? row.maxTokens ?? undefined,
+      maxOutputTokens: info.provider === "chatgpt" ? undefined : input.maxOutputTokens ?? row.maxTokens ?? undefined,
       ...(info.capabilities.samplingParams && temperature !== undefined && { temperature }),
       providerOptions: providerOptionsFor(resolved, rowEffort(row) ?? input.effort, input.cacheKey),
       abortSignal: input.signal,

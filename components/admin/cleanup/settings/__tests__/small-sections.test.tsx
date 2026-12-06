@@ -57,14 +57,18 @@ describe("DefaultsSection", () => {
     expect(grace).toHaveAttribute("data-testid", "cleanup-defaults-grace")
     await user.clear(grace)
     expect(screen.getByTestId("cleanup-defaults-grace-error")).toHaveTextContent("Enter a whole number of days from 1 to 3650.")
-    await user.click(screen.getByTestId("settings-cleanup-defaults-save"))
+    // An invalid save disables the fields for the duration of its React transition.
+    await act(async () => {
+      await user.click(screen.getByTestId("settings-cleanup-defaults-save"))
+    })
     expect(updateCleanupSettings).not.toHaveBeenCalled()
 
+    await waitFor(() => expect(grace).toBeEnabled())
     await user.type(grace, "14")
+    expect(grace).toHaveValue("14")
     expect(screen.getByText("Changed from 30 days.")).toBeInTheDocument()
     await user.click(screen.getByRole("checkbox", { name: "Add an import list exclusion" }))
     expect(screen.getByText("Changed from on.")).toBeInTheDocument()
-    // Save is disabled until the first save's transition ends, which a loaded CI runner ends late
     await waitFor(() => expect(screen.getByTestId("settings-cleanup-defaults-save")).toBeEnabled())
     await user.click(screen.getByTestId("settings-cleanup-defaults-save"))
 
