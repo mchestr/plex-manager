@@ -11,6 +11,7 @@
 /** How each chat provider id reads in the disclosure; anything else reads as the fallback. */
 const PROVIDER_NAMES: Record<string, string> = {
   openai: "OpenAI",
+  chatgpt: "OpenAI",
   anthropic: "Anthropic",
   google: "Google",
   "openai-compatible": "a model server that the server admins selected",
